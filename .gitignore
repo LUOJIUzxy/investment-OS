@@ -8,3 +8,4 @@ prisma/dev.db-journal
 .superpowers/
 tsconfig.tsbuildinfo
 .DS_Store
+next-env.d.ts
