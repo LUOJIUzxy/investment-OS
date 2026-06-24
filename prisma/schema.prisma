@@ -1,0 +1,151 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Asset {
+  id        String             @id @default(cuid())
+  name      String
+  ticker    String?
+  market    String
+  createdAt DateTime           @default(now())
+  actions   InvestmentAction[]
+
+  @@unique([ticker, market])
+}
+
+model Tag {
+  id       String             @id @default(cuid())
+  name     String             @unique
+  actions  InvestmentAction[] @relation("ActionTags")
+  skills   InvestmentSkill[]  @relation("SkillTags")
+  journals InvestmentJournal[] @relation("JournalTags")
+}
+
+model InvestmentAction {
+  id              String            @id @default(cuid())
+  asset           Asset             @relation(fields: [assetId], references: [id])
+  assetId         String
+  market          String
+  actionType      String
+  strategyType    String
+  time            DateTime
+  positionSize    String?
+  entryPrice      Float?
+  targetPrice     Float?
+  reason          String?
+  marketContext   String?
+  emotionalState  String?
+  expectedOutcome String?
+  stopLoss        String?
+  takeProfit      String?
+  confidence      Int?
+  notes           String?
+  tags            Tag[]             @relation("ActionTags")
+  review          InvestmentReview?
+  patterns        MistakePattern[]  @relation("ActionPatterns")
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+}
+
+model InvestmentReview {
+  id                 String           @id @default(cuid())
+  action             InvestmentAction @relation(fields: [actionId], references: [id])
+  actionId           String           @unique
+  actualOutcome      String?
+  priceMovement      String?
+  thesisCorrect      Boolean?
+  whatWentRight      String?
+  whatWentWrong      String?
+  behavioralMistakes String?
+  externalFactors    String?
+  couldBeBetter      String?
+  lesson             String?
+  score              Int?
+  shouldBecomeSkill  Boolean          @default(false)
+  createdAt          DateTime         @default(now())
+}
+
+model InvestmentSkill {
+  id                    String            @id @default(cuid())
+  name                  String
+  market                String
+  strategyType          String
+  scenario              String?
+  triggerConditions     String?
+  positiveExample       String?
+  negativeExample       String?
+  executionRule         String?
+  riskWarning           String?
+  invalidationCondition String?
+  relatedCaseIds        String            @default("[]")
+  confidence            Int?
+  version               Int               @default(1)
+  previousVersionId     String?
+  previousVersion       InvestmentSkill?  @relation("SkillVersions", fields: [previousVersionId], references: [id])
+  nextVersions          InvestmentSkill[] @relation("SkillVersions")
+  evolutionNotes        String?
+  tags                  Tag[]             @relation("SkillTags")
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+}
+
+model DecisionCheck {
+  id                 String   @id @default(cuid())
+  rawInput           String
+  market             String
+  strategyType       String
+  summary            String
+  similarCaseIds     String   @default("[]")
+  relevantSkillIds   String   @default("[]")
+  matchedPatternIds  String   @default("[]")
+  riskFlags          String   @default("[]")
+  missingAssumptions String   @default("[]")
+  suggestedQuestions String   @default("[]")
+  rationalityScore   Int
+  classification     String
+  trafficLight       String
+  recommendation     String
+  createdAt          DateTime @default(now())
+}
+
+model InvestmentJournal {
+  id               String   @id @default(cuid())
+  title            String
+  date             DateTime
+  marketView       String?
+  macroThoughts    String?
+  sectorThoughts   String?
+  mistakesThisWeek String?
+  lessonsThisWeek  String?
+  newIdeas         String?
+  tags             Tag[]    @relation("JournalTags")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model MistakePattern {
+  id               String             @id @default(cuid())
+  key              String             @unique
+  name             String
+  description      String?
+  severity         String             @default("LOW")
+  occurrenceCount  Int                @default(0)
+  cumulativeImpact Float              @default(0)
+  lastSeen         DateTime?
+  relatedActions   InvestmentAction[] @relation("ActionPatterns")
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+}
+
+model UserProfile {
+  id               String   @id @default("singleton")
+  displayName      String?
+  methodologyNotes String?
+  riskTolerance    String?
+  updatedAt        DateTime @updatedAt
+}
