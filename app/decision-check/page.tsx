@@ -11,6 +11,11 @@ import type { DecisionReport } from "@/lib/types";
 const marketOptions = MARKETS.map((m) => ({ value: m, label: m }));
 const strategyTypeOptions = STRATEGY_TYPES.map((s) => ({ value: s, label: s }));
 
+/** Turn the API's SNAKE_CASE recommendation into human-readable text. */
+function humanizeRecommendation(rec: string): string {
+  return rec.replace(/_/g, " ");
+}
+
 interface CheckResult {
   id: string;
   report: DecisionReport;
@@ -46,7 +51,7 @@ function ReportView({ result }: { result: CheckResult }) {
       {/* Traffic-light banner */}
       <TrafficLight
         light={report.trafficLight}
-        recommendation={report.recommendation}
+        recommendation={humanizeRecommendation(report.recommendation)}
       />
 
       {/* Summary */}
@@ -440,11 +445,6 @@ export default function DecisionCheckPage() {
             </button>
           </div>
         </form>
-      )}
-
-      {submitError && result === null && !submitting && (
-        // Error shown inline above; nothing else to render
-        <></>
       )}
 
       {result && <ReportView result={result} />}

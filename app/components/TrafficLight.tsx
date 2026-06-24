@@ -21,16 +21,16 @@ const CSS_VARS: Record<TrafficLightValue, string> = {
 };
 
 const BG_COLORS: Record<TrafficLightValue, string> = {
-  GREEN: "rgba(63,185,80,0.12)",
-  YELLOW: "rgba(210,153,34,0.12)",
-  RED: "rgba(248,81,73,0.12)",
+  GREEN: "color-mix(in srgb, var(--green) 12%, transparent)",
+  YELLOW: "color-mix(in srgb, var(--yellow) 12%, transparent)",
+  RED: "color-mix(in srgb, var(--red) 12%, transparent)",
 };
 
 interface TrafficLightProps {
   light: TrafficLightValue;
   /** Override the default caption for this light state */
   caption?: string;
-  /** Recommendation text shown below the caption */
+  /** Recommendation text shown below the caption — pass already-humanized text */
   recommendation?: string;
 }
 
@@ -113,9 +113,7 @@ export function TrafficLight({
           }}
         >
           Recommendation:{" "}
-          <strong style={{ color: "var(--text)" }}>
-            {recommendation.replace(/_/g, " ")}
-          </strong>
+          <strong style={{ color: "var(--text)" }}>{recommendation}</strong>
         </p>
       )}
     </div>

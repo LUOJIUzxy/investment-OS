@@ -116,6 +116,52 @@ describe("DecisionCheckPage — traffic-light report", () => {
     expect(screen.getByText(/no defined stop-loss/i)).toBeInTheDocument();
   });
 
+  it("renders similar case ids as links to /actions/[id]", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ id: "check-999", report: RED_REPORT }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    await fillAndSubmitForm();
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("link", { name: "action-111" }),
+      ).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole("link", { name: "action-111" })).toHaveAttribute(
+      "href",
+      "/actions/action-111",
+    );
+    expect(screen.getByRole("link", { name: "action-222" })).toHaveAttribute(
+      "href",
+      "/actions/action-222",
+    );
+  });
+
+  it("renders relevant skill ids as links to /skills/[id]", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ id: "check-999", report: RED_REPORT }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    await fillAndSubmitForm();
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("link", { name: "skill-abc" }),
+      ).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole("link", { name: "skill-abc" })).toHaveAttribute(
+      "href",
+      "/skills/skill-abc",
+    );
+  });
+
   it("shows missing assumptions from the RED report", async () => {
     const mockFetch = vi.fn().mockResolvedValue({
       ok: true,

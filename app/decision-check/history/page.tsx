@@ -23,6 +23,11 @@ function isTrafficLight(v: string): v is TrafficLightValue {
   return v === "GREEN" || v === "YELLOW" || v === "RED";
 }
 
+/** Turn the API's SNAKE_CASE recommendation into human-readable text. */
+function humanizeRecommendation(rec: string): string {
+  return rec.replace(/_/g, " ");
+}
+
 function formatDate(iso: string) {
   try {
     return new Date(iso).toLocaleString(undefined, {
@@ -220,7 +225,7 @@ export default function DecisionCheckHistoryPage() {
                   {/* Traffic light indicator (compact) */}
                   <TrafficLight
                     light={light}
-                    recommendation={row.recommendation}
+                    recommendation={humanizeRecommendation(row.recommendation)}
                   />
 
                   {/* Summary preview */}
@@ -236,35 +241,16 @@ export default function DecisionCheckHistoryPage() {
                     </p>
                   )}
 
-                  {/* Classification + link */}
-                  <div
+                  {/* Classification */}
+                  <span
                     style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: "0.5rem",
+                      color: "var(--muted)",
+                      fontSize: "0.8125rem",
+                      letterSpacing: "0.03em",
                     }}
                   >
-                    <span
-                      style={{
-                        color: "var(--muted)",
-                        fontSize: "0.8125rem",
-                        letterSpacing: "0.03em",
-                      }}
-                    >
-                      {row.classification}
-                    </span>
-                    <Link
-                      href={`/decision-check/${row.id}`}
-                      style={{
-                        color: "var(--accent)",
-                        fontSize: "0.875rem",
-                        textDecoration: "none",
-                      }}
-                    >
-                      View report →
-                    </Link>
-                  </div>
+                    {row.classification}
+                  </span>
                 </div>
               </Card>
             );
