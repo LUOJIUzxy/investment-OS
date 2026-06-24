@@ -1,184 +1,224 @@
-# Personal Investment Learning Agent — Design Spec
+# Investment OS — Design Spec v2
 
 Date: 2026-06-24
-Status: Approved design, pre-implementation
+Status: Approved design (v2), pre-implementation
 
 ## 1. Vision
 
-A personal investment **learning system** (not a generic chatbot, not an advisor). It helps one
-user record every investment action, review wins and losses, extract reusable "skills" from real
-cases, detect repeated behavioral patterns, and run a rational pre-trade check that surfaces past
-lessons before a new decision.
+Investment OS is a personal investment **operating system / second brain** for a single investor —
+not a trading tool, portfolio tracker, or chatbot. It improves decision quality by turning real
+investment experience into reusable knowledge.
 
-It supports A-shares, US stocks, and Web3, and covers both long-term value investing and
-short-term sentiment trading.
+It captures: investment actions, reviews, market thinking, skills/rules, behavioral mistakes, and
+decision patterns. Over time it becomes a personalized investment memory and reasoning engine that
+prevents repeated mistakes and reinforces successful behavior.
 
-The agent acts as a **calm, objective, risk-aware coach**. It never gives direct buy/sell advice,
-never predicts prices, and never connects to brokerages. It optimizes for decision discipline,
-learning, and mistake prevention.
+Supports A-shares, US equities, Web3; long-term value investing and short-term sentiment trading.
+
+The agent is a **calm, objective, rational coach**: never predicts prices, never gives direct
+buy/sell advice, optimizes for learning, discipline, and long-term decision quality.
+
+### Learning Flywheel
+
+Record Action → Review → Skill Extraction → Pattern Detection → Decision Check → Better Action.
+The goal is to **compound decision quality**, not maximize short-term profit.
 
 ## 2. Stack & Top-Level Decisions
 
-- **Framework:** Next.js (App Router, TypeScript), full-stack — UI + API route handlers in one app.
-- **Persistence:** Prisma ORM over SQLite (local `prisma/dev.db`).
-- **AI layer:** A `Provider` abstraction with two implementations chosen at runtime by the presence
-  of `ANTHROPIC_API_KEY`:
-  - `AnthropicProvider` — calls Claude model `claude-opus-4-8`.
-  - `FallbackProvider` — deterministic, rule-based logic implementing the same contracts so the
-    entire app is usable offline with no API key.
-- **Extra UI (chosen):** Dashboard/home, list + keyword search views, and Markdown export
-  (Obsidian-style) for actions, reviews, and skills.
+- **Framework:** Next.js (App Router, TypeScript), full-stack (UI + API route handlers).
+- **Persistence:** Prisma ORM over SQLite (`prisma/dev.db`).
+- **AI layer:** `AIProvider` abstraction selected at runtime by `ANTHROPIC_API_KEY`:
+  - `AnthropicProvider` — Claude model `claude-opus-4-8`, strict-JSON responses validated with Zod.
+  - `FallbackProvider` — deterministic rule-based logic implementing the same contracts; the whole
+    app works offline with no key. AI parse failures fall back to this path per-call.
 
-## 3. Project Structure
+## 3. MVP Scope (this build = roadmap V1 + V1.5)
+
+In scope now:
+
+1. Record Action
+2. Review Action
+3. Extract Skill (with **skill evolution / versioning**)
+4. Decision Check (with **traffic-light** Green/Yellow/Red)
+5. Investment Journal
+6. Mistake Pattern Engine (rule-based detection over recorded data)
+7. Cockpit Dashboard
+8. Search (keyword + filters, RAG-ready interface)
+9. Markdown Export (single doc, vault bundle, Obsidian folder structure)
+10. Settings (UserProfile)
+
+Out of scope now (later roadmap): embeddings/RAG, market data, portfolio tracking, Web3 wallet
+observation, multi-agent debate, automatic thesis tracking. Architecture stays ready for them.
+
+## 4. Project Structure
 
 ```
 app/
-  page.tsx                 Dashboard: counts, recent activity, top skills
-  actions/                 record form, list/search, detail view
-  reviews/                 review a past action
-  skills/                  extract + browse skills
-  decision-check/          pre-trade rational checklist + report
+  page.tsx                 Cockpit dashboard
+  actions/  actions/new  actions/[id]
+  reviews/                 (review created from an action)
+  skills/   skills/new   skills/[id]
+  decision-check/
+  journal/  journal/[id]
+  patterns/
+  search/
+  settings/
   api/
-    actions/  reviews/  skills/  decision-checks/  ai/  export/
+    actions/ reviews/ skills/ decision-checks/ journal/ patterns/ search/ ai/ export/ profile/
 lib/
   ai/        provider.ts (interface + Anthropic + Fallback), index selector
-  storage/   prisma.ts (client) + repositories per entity
-  prompts/   record.ts, review.ts, extractSkill.ts, decisionCheck.ts (+ shared system/tone)
-  search/    index.ts — findSimilarActions/findSimilarSkills (keyword now, vector later)
+  storage/   prisma.ts + repositories per entity
+  prompts/   record, review, extractSkill, decisionCheck, journal (+ shared system/tone)
+  patterns/  engine.ts (rule-based mistake detection + scoring)
+  search/    index.ts (keyword/filter now, vector later)
+  export/     markdown.ts (entity -> md, vault bundler)
   types.ts   shared enums + DTOs
-prisma/
-  schema.prisma + migrations + dev.db
+prisma/      schema.prisma + migrations + dev.db
 ```
 
-## 4. Data Model (Prisma → SQLite)
+## 5. Data Model (Prisma → SQLite)
 
-Enums (stored as strings for SQLite portability):
+Enums (stored as strings):
 
 - `Market`: A_SHARES | US_STOCKS | WEB3 | OTHER
 - `ActionType`: BUY | SELL | HOLD | WATCH | REBALANCE | OTHER
 - `StrategyType`: LONG_TERM_VALUE | SHORT_TERM_SENTIMENT | EVENT_DRIVEN | PORTFOLIO_ALLOCATION | OTHER
 - `Classification`: PLANNED | EMOTIONAL | UNCLEAR
 - `Recommendation`: PROCEED_WITH_PLAN | REDUCE_POSITION | WAIT | CLARIFY_THESIS | AVOID_IMPULSIVE_ACTION
+- `TrafficLight`: GREEN | YELLOW | RED
+- `Severity`: LOW | MEDIUM | HIGH
 
 Entities:
 
-- **Asset** — id, name, ticker?, market, createdAt. (Deduplicated by ticker+market when present.)
-- **Tag** — id, name (unique). m:n with `InvestmentAction` and `InvestmentSkill`.
+- **Asset** — id, name, ticker?, market, createdAt. Dedup by ticker+market when present.
+- **Tag** — id, name(unique). m:n with actions, skills, journals.
 - **InvestmentAction** — id, assetId→Asset, market, actionType, strategyType, time, positionSize?,
-  entryPrice?, targetPrice?, reason?, marketContext?, emotionalState?, expectedOutcome?,
-  stopLoss?, takeProfit?, confidence?(1–5), notes?, tags(m:n), createdAt, updatedAt.
-  Has optional 1:1 `InvestmentReview`.
-- **InvestmentReview** — id, actionId→Action (unique), actualOutcome?, priceMovement?,
+  entryPrice?, targetPrice?, reason?, marketContext?, emotionalState?, expectedOutcome?, stopLoss?,
+  takeProfit?, confidence?(1–5), notes?, tags(m:n), createdAt, updatedAt; optional 1:1 Review;
+  m:n MistakePattern (via join, "patterns observed in this action").
+- **InvestmentReview** — id, actionId→Action(unique), actualOutcome?, priceMovement?,
   thesisCorrect?(bool), whatWentRight?, whatWentWrong?, behavioralMistakes?, externalFactors?,
   couldBeBetter?, lesson?, score?(1–10), shouldBecomeSkill(bool), createdAt.
 - **InvestmentSkill** — id, name, market, strategyType, scenario?, triggerConditions?,
   positiveExample?, negativeExample?, executionRule?, riskWarning?, invalidationCondition?,
-  relatedCaseIds(JSON string[] of action ids), confidence?(1–5), tags(m:n), createdAt, updatedAt.
-- **DecisionCheck** — id, proposed decision inputs (asset/market/strategy/size/thesis/etc. as JSON
-  - key columns), report fields: summary, similarCaseIds(JSON), relevantSkillIds(JSON),
-    riskFlags(JSON string[]), missingAssumptions(JSON string[]), suggestedQuestions(JSON string[]),
-    rationalityScore(1–10), classification(enum), recommendation(enum), createdAt.
-- **UserProfile** — id (singleton), displayName?, methodologyNotes?, riskTolerance?, updatedAt.
+  relatedCaseIds(JSON id[]), confidence?(1–5), tags(m:n), **version(int, default 1),
+  previousVersionId?(self-relation), evolutionNotes?**, createdAt, updatedAt.
+  Skill evolution: editing into a new version creates a new row with version+1 and
+  previousVersionId pointing at the prior row, preserving history.
+- **DecisionCheck** — id, proposed inputs (asset?, market, strategyType, positionSize?, thesis?,
+  stopLoss?, invalidation?, exitPlan?, emotionalState?, rawInput JSON), report: summary,
+  similarCaseIds(JSON), relevantSkillIds(JSON), matchedPatternIds(JSON), riskFlags(JSON string[]),
+  missingAssumptions(JSON string[]), suggestedQuestions(JSON string[]), rationalityScore(1–10),
+  classification(enum), **trafficLight(enum)**, recommendation(enum), createdAt.
+- **InvestmentJournal** — id, title, date, marketView?, macroThoughts?, sectorThoughts?,
+  mistakesThisWeek?, lessonsThisWeek?, newIdeas?, tags(m:n), createdAt, updatedAt.
+- **MistakePattern** — id, key(unique slug e.g. "fomo_chasing"), name, description?, severity(enum),
+  occurrenceCount(int), cumulativeImpact?(float, signed est. loss), lastSeen?(date),
+  relatedActions(m:n InvestmentAction), createdAt, updatedAt.
+- **UserProfile** — id(singleton), displayName?, methodologyNotes?, riskTolerance?, updatedAt.
 
-JSON-string columns are used for arrays to stay within SQLite without extra join tables where the
-data is report-output rather than queried relationally. Repositories serialize/deserialize.
+JSON-string columns hold report-output arrays (ids/flags/questions) not queried relationally;
+repositories serialize/deserialize. Relations that ARE queried (tags, action↔pattern) use join tables.
 
-## 5. AI Layer & Prompts
+## 6. Mistake Pattern Engine (`lib/patterns/engine.ts`)
 
-`lib/ai/provider.ts` defines:
+A deterministic detector run after each Review (and re-runnable across all data). It scans
+actions+reviews for known behavioral signatures and upserts `MistakePattern` rows, linking actions.
+
+Seeded pattern rules (extensible registry, each a predicate over action+review):
+
+- `fomo_chasing` — emotionalState ∈ {fomo, excited} AND strategy SHORT_TERM_SENTIMENT AND
+  (no stopLoss OR confidence high) AND review thesisCorrect=false.
+- `averaging_down_losers` — multiple BUY actions on same asset with falling entryPrice and a
+  losing review.
+- `ignoring_stop_loss` — stopLoss defined AND review.behavioralMistakes/whatWentWrong mention
+  holding past stop (keyword) OR actualOutcome worse than stopLoss.
+- `overconfidence_after_wins` — confidence≥4 following a recent high-score win on same
+  strategy, then review.score low.
+- `revenge_trading` — action shortly after a losing review on same asset/strategy with
+  emotionalState ∈ {angry, frustrated}.
+- `chasing_momentum` — SHORT_TERM_SENTIMENT BUY with marketContext mentioning breakout/high-volume
+  and failed thesis.
+
+For each match: occurrenceCount++, lastSeen=action.time, cumulativeImpact += estimated impact
+(from priceMovement/positionSize when available), severity from frequency×impact. AI provider may
+additionally suggest novel pattern names from free-text (validated, optional). The cockpit and
+decision-check both read these rows.
+
+## 7. AI Layer & Prompts
+
+`AIProvider` interface:
 
 ```ts
-interface AIProvider {
-  completeRecord(
-    input,
-  ): Promise<{
-    followUpQuestions: string[];
-    suggestedFields: Partial<Action>;
-    summary: string;
-  }>;
-  reviewAction(
-    action,
-    review,
-  ): Promise<{
-    mismatches: string[];
-    insights: string[];
-    suggestedLesson: string;
-  }>;
-  extractSkill(action, review): Promise<SkillDraft>;
-  decisionCheck(input, context): Promise<DecisionReport>;
-}
+completeRecord(input): { followUpQuestions[]; suggestedFields; summary }
+reviewAction(action, review): { mismatches[]; insights[]; suggestedLesson }
+extractSkill(action, review): SkillDraft
+decisionCheck(input, context): DecisionReport   // includes trafficLight + recommendation
+summarizeJournal(entry): { themes[]; linkedSkillSuggestions[] }
 ```
 
-- `getProvider()` returns `AnthropicProvider` when `ANTHROPIC_API_KEY` is set, else `FallbackProvider`.
-- Prompts live in `lib/prompts/` and share a **system/tone** preamble enforcing: calm, objective,
-  direct, risk-aware, non-hype, non-predictive; never output direct buy/sell instructions; always
-  probe thesis, invalidation, max acceptable loss, planned-vs-emotional, prior mistakes,
-  value-vs-sentiment, exit plan.
-- Anthropic calls request strict JSON; responses validated with Zod, falling back to the rule-based
-  path on parse failure so a flaky model never breaks a screen.
-- **FallbackProvider** logic:
-  - _Record:_ detect empty required-ish fields → generate concrete follow-up questions; build a
-    one-line summary.
-  - _Review:_ diff review vs original (e.g. expectedOutcome vs actualOutcome, confidence vs score,
-    stopLoss defined but behavioralMistakes mention "held past stop") → mismatch list + templated
-    lesson.
-  - _Extract skill:_ template a specific, scenario-anchored skill from the action+review fields.
-  - _Decision check:_ classify market/strategy from inputs; call `search/` for similar actions &
-    skills; flag missing stopLoss/invalidation/exit/positionSize; match against prior losing cases
-    (review.score low / thesisCorrect false) with same asset/market/strategy; compute a rationality
-    score from completeness + emotional-state signals; pick a recommendation.
+Shared system/tone preamble enforces: calm, objective, direct, risk-aware, non-hype, non-predictive;
+never direct buy/sell; always probe thesis, invalidation, max acceptable loss, planned-vs-emotional,
+prior mistakes, value-vs-sentiment, exit plan. Fallback implements every method rule-based.
 
-## 6. Search
+## 8. Search (`lib/search/index.ts`)
 
-`lib/search/index.ts` exposes `findSimilarActions(query, opts)` and `findSimilarSkills(query, opts)`
-returning ranked results. MVP implementation: normalized keyword/tag/asset/market/strategy matching
-with simple scoring. The interface (query in, scored results out) is shaped so a vector/embedding
-backend can replace the internals later without changing callers (RAG-ready).
+`search(query)` where query supports: keyword (free text), dateRange, market, strategyType, tags,
+minReviewScore/maxReviewScore, thesisCorrect, minConfidence, mistakePatternKey, entity types to
+include. Returns ranked, typed results (action/skill/journal/pattern). MVP = normalized
+keyword/field matching + scoring behind a stable interface so a vector/embedding backend can replace
+internals later (RAG-ready). Example queries supported: "Web3 losing trades", "FOMO mistakes",
+"confidence>=4 but failed thesis", "decisions during bull markets".
 
-## 7. Core Workflows (the four entry points)
+## 9. Cockpit Dashboard (`/`)
 
-1. **Record an action** — form with all spec fields → POST creates Action (+Asset/Tags). AI returns
-   follow-up questions for missing fields, shown inline; user can answer and resubmit.
-2. **Review an action** — pick an action → review form → AI compares review to original record and
-   highlights expectation-vs-reality mismatches; saves Review; offers "make this a skill".
-3. **Extract a skill** — from a reviewed action (or manually) → AI drafts the full skill schema →
-   user edits → save. Skill links back to related case ids.
-4. **Pre-decision check** — user enters a proposed decision → AI identifies market/strategy, pulls
-   similar past cases + relevant skills, flags historical failure-pattern matches, lists missing
-   assumptions & suggested questions, checks size/stop/invalidation/exit, classifies
-   planned/emotional/unclear, and outputs a structured report with a rationality score and a
-   recommendation from the fixed set. Saved as a DecisionCheck.
+Sections (not an admin panel — an investment cockpit):
 
-## 8. UI
+- **Today's Focus** — most dangerous current behavioral risk: top recent MistakePattern (by recent
+  frequency × severity) + its related skill, phrased as a calm reminder.
+- **Pending Reviews** — actions with no Review yet.
+- **Top Mistakes** — patterns ranked by occurrence count, cumulative impact, recent frequency.
+- **Strategy Performance** — grouped by strategy type: reviewed cases, thesis accuracy (% true),
+  avg review score, confidence calibration (avg confidence vs avg score).
+- **Recent Skills** — newly created/updated skills (latest versions).
+- **Quick Actions** — Record / Review / Extract Skill / Decision Check / Write Journal.
 
-- **Dashboard** (`/`): total actions/reviews/skills, recent actions, top skills, quick links.
-- **Actions** (`/actions`): searchable/filterable list; `/actions/new`; `/actions/[id]` detail with
-  review status and "review"/"extract skill" actions.
-- **Reviews**: created from an action; visible on the action detail.
-- **Skills** (`/skills`): searchable list; `/skills/new` (manual or from case); `/skills/[id]`.
-- **Decision check** (`/decision-check`): input form + rendered report; history list.
-- Styling: clean, calm, neutral palette consistent with coach tone; no hype visuals.
+## 10. Decision Check UX
 
-## 9. Markdown Export
+Report renders a traffic light:
 
-`GET /api/export?type=action|review|skill|all` returns Obsidian-style Markdown (frontmatter +
-sections). A dashboard button downloads a combined vault-style bundle. Pure read; no external sync.
+- **Green** — no major historical mistake pattern detected.
+- **Yellow** — important assumptions missing (size/stop/invalidation/exit/thesis).
+- **Red** — matches a previous high-loss behavioral pattern.
+  Plus: summary, similar past cases, relevant skills, risk flags, missing assumptions, suggested
+  questions, rationality score, classification, recommendation (from the fixed set).
 
-## 10. Constraints Honored
+## 11. Markdown Export (`/api/export`)
 
-No real trading, no brokerage connection, no price prediction, no direct buy/sell commands, not
-optimized for short-term profit prediction. The system optimizes for decision discipline, learning,
-and mistake prevention.
+Per entity (action/review/skill/journal/pattern) → Obsidian-style Markdown (frontmatter + sections).
+Modes: single document, vault bundle (zip), Obsidian-compatible folder structure (zip with
+`/Actions`, `/Reviews`, `/Skills`, `/Journal`, `/Patterns`). Pure read; no external sync.
 
-## 11. Future Roadmap (architecture stays ready for)
+## 12. Constraints Honored
 
-Vector search/RAG over cases+skills (search interface already abstracted), market-data integration,
-portfolio tracking, Web3 wallet observation, daily/weekly journal, automatic pattern detection, risk
-dashboard, personal rule engine, Obsidian/Notion sync, multi-agent debate before major decisions.
+No real trading, no brokerage, no price prediction, no direct buy/sell commands; not optimized for
+short-term profit prediction. Optimizes for decision discipline, learning, mistake prevention.
 
-## 12. Testing
+## 13. Future Roadmap
 
-- Unit tests for repositories (CRUD + serialization round-trips) on a temp SQLite db.
-- Unit tests for `FallbackProvider` (deterministic, no network) covering all four flows.
-- Unit tests for `search` scoring.
-- A smoke test that each API route returns the expected shape using the FallbackProvider.
+- **V2:** embeddings, semantic search, RAG, weekly reflection.
+- **V3:** personal rule engine, market data, portfolio tracking, Web3 wallet observation.
+- **V4:** multi-agent investment debate, thesis tracking, automatic pattern discovery, long-term
+  investment memory system.
+
+Final vision: a personalized investment reasoning system that remembers every lesson, mistake, and
+insight, and helps make better decisions over decades.
+
+## 14. Testing
+
+- Repository CRUD + JSON serialization round-trips on a temp SQLite db.
+- `FallbackProvider` deterministic tests for all five AI methods.
+- `patterns/engine` tests: each seeded rule fires on a crafted case and not on a clean one;
+  occurrence/impact accumulation.
+- `search` scoring + filter tests.
+- API smoke tests per route using FallbackProvider.
