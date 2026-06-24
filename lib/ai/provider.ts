@@ -1,0 +1,107 @@
+import { z } from "zod";
+import type {
+  ActionInputT,
+  ReviewInputT,
+  SkillDraftT,
+  DecisionInputT,
+  DecisionReport,
+} from "@/lib/types";
+import {
+  MARKETS,
+  STRATEGY_TYPES,
+  CLASSIFICATIONS,
+  RECOMMENDATIONS,
+  TRAFFIC_LIGHTS,
+} from "@/lib/types";
+
+// ---------------------------------------------------------------------------
+// Local minimal interfaces to avoid import cycles with Task 6 search module.
+// These are re-exported for search to reference.
+// ---------------------------------------------------------------------------
+
+export interface ActionForAI {
+  id?: string;
+  assetName?: string;
+  market?: string;
+  actionType?: string;
+  strategyType?: string;
+  reason?: string;
+  emotionalState?: string;
+  expectedOutcome?: string;
+  stopLoss?: string | null;
+  confidence?: number;
+  positionSize?: string;
+  thesis?: string;
+  invalidation?: string;
+  exitPlan?: string;
+  marketContext?: string;
+  [key: string]: unknown;
+}
+
+export interface ScoredAction {
+  action: ActionForAI;
+  score: number;
+}
+
+export interface ScoredSkill {
+  skill: {
+    id: string;
+    name: string;
+    market?: string;
+    strategyType?: string;
+  };
+  score: number;
+}
+
+export interface DecisionContext {
+  similarActions: ScoredAction[];
+  relevantSkills: ScoredSkill[];
+  pastFailures: ScoredAction[];
+}
+
+// ---------------------------------------------------------------------------
+// ReportSchema — Zod validation for DecisionReport
+// ---------------------------------------------------------------------------
+
+export const ReportSchema = z.object({
+  summary: z.string(),
+  similarCaseIds: z.array(z.string()),
+  relevantSkillIds: z.array(z.string()),
+  matchedPatternIds: z.array(z.string()),
+  riskFlags: z.array(z.string()),
+  missingAssumptions: z.array(z.string()),
+  suggestedQuestions: z.array(z.string()),
+  rationalityScore: z.number().int().min(1).max(10),
+  classification: z.enum(CLASSIFICATIONS),
+  trafficLight: z.enum(TRAFFIC_LIGHTS),
+  recommendation: z.enum(RECOMMENDATIONS),
+});
+
+// ---------------------------------------------------------------------------
+// AIProvider interface
+// ---------------------------------------------------------------------------
+
+export interface AIProvider {
+  completeRecord(
+    input: Partial<ActionInputT>,
+  ): Promise<{ followUpQuestions: string[]; summary: string }>;
+
+  reviewAction(
+    action: ActionForAI,
+    review: ReviewInputT,
+  ): Promise<{
+    mismatches: string[];
+    insights: string[];
+    suggestedLesson: string;
+  }>;
+
+  extractSkill(
+    action: ActionForAI,
+    review: ReviewInputT | null,
+  ): Promise<SkillDraftT & { evolutionNotes?: string }>;
+
+  decisionCheck(
+    input: DecisionInputT,
+    context: DecisionContext,
+  ): Promise<DecisionReport>;
+}
