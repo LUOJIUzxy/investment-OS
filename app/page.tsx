@@ -242,7 +242,7 @@ export default async function CockpitPage() {
                       {s.reviewedCases > 0 ? s.avgScore.toFixed(1) : "—"}
                     </td>
                     <td style={{ textAlign: "right", padding: "0.4rem 0" }}>
-                      {s.avgConfidence > 0 ? s.avgConfidence.toFixed(1) : "—"}
+                      {s.reviewedCases > 0 ? s.avgConfidence.toFixed(1) : "—"}
                     </td>
                   </tr>
                 ))}

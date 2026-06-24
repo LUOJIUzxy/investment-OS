@@ -91,3 +91,14 @@ it("revises a skill into a new version", async () => {
   expect(v2.version).toBe(2);
   expect(v2.previousVersionId).toBe(s.id);
 });
+
+it("reviseSkill throws when previous skill does not exist", async () => {
+  await expect(
+    reviseSkill("nonexistent-id", {
+      name: "Some skill",
+      market: "US_STOCKS",
+      strategyType: "LONG_TERM_VALUE",
+      relatedCaseIds: [],
+    }),
+  ).rejects.toThrow("Cannot revise: skill nonexistent-id not found");
+});

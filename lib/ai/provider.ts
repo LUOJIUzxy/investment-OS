@@ -21,20 +21,20 @@ import {
 
 export interface ActionForAI {
   id?: string;
-  assetName?: string;
+  assetName?: string | null;
   market?: string;
   actionType?: string;
   strategyType?: string;
-  reason?: string;
-  emotionalState?: string;
-  expectedOutcome?: string;
+  reason?: string | null;
+  emotionalState?: string | null;
+  expectedOutcome?: string | null;
   stopLoss?: string | null;
-  confidence?: number;
-  positionSize?: string;
+  confidence?: number | null;
+  positionSize?: string | null;
   thesis?: string;
   invalidation?: string;
   exitPlan?: string;
-  marketContext?: string;
+  marketContext?: string | null;
   [key: string]: unknown;
 }
 

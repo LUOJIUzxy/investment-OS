@@ -6,3 +6,5 @@ prisma/dev.db-journal
 .env.local
 *.log
 .superpowers/
+tsconfig.tsbuildinfo
+.DS_Store

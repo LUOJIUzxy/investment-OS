@@ -435,7 +435,7 @@ export default function SearchPage() {
                     <span
                       style={{ color: "var(--muted)", fontSize: "0.8125rem" }}
                     >
-                      {skill.strategyType} · {skill.market} · v{skill.version}
+                      {skill.market} · {skill.strategyType} · v{skill.version}
                     </span>
                   </div>
                   <span

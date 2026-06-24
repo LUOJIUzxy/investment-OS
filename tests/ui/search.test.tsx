@@ -75,7 +75,7 @@ describe("SearchPage", () => {
     // Skill result
     expect(screen.getByText("Buy on earnings dip")).toBeInTheDocument();
     expect(
-      screen.getByText(/EVENT_DRIVEN · US_STOCKS · v2/),
+      screen.getByText(/US_STOCKS · EVENT_DRIVEN · v2/),
     ).toBeInTheDocument();
 
     // Skill link
@@ -146,6 +146,28 @@ describe("SearchPage", () => {
       expect(url).toContain("q=Tesla");
       // Market "Any" should not appear in URL
       expect(url).not.toContain("market=ANY");
+    });
+  });
+
+  it("includes thesisCorrect=true in querystring when Yes is selected", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ actions: [], skills: [] }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { default: SearchPage } = await import("@/app/search/page");
+    render(<SearchPage />);
+
+    // Select "Yes" for Thesis Correct
+    const thesisSelect = screen.getByLabelText(/thesis correct/i);
+    await userEvent.selectOptions(thesisSelect, "true");
+
+    await userEvent.click(screen.getByRole("button", { name: /search/i }));
+
+    await waitFor(() => {
+      const url = mockFetch.mock.calls[0][0] as string;
+      expect(url).toContain("thesisCorrect=true");
     });
   });
 });

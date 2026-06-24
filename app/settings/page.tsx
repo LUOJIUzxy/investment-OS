@@ -36,7 +36,9 @@ export default function SettingsPage() {
         setMethodologyNotes(profile.methodologyNotes ?? "");
         setRiskTolerance(profile.riskTolerance ?? "");
       })
-      .catch((e: Error) => setError(e.message))
+      .catch((e: unknown) =>
+        setError(e instanceof Error ? e.message : "Load failed"),
+      )
       .finally(() => setLoading(false));
   }, []);
 

@@ -34,10 +34,13 @@ export async function reviseSkill(prevId: string, d: SkillData) {
   const prev = await prisma.investmentSkill.findUnique({
     where: { id: prevId },
   });
+  if (!prev) {
+    throw new Error(`Cannot revise: skill ${prevId} not found`);
+  }
   return prisma.investmentSkill.create({
     data: {
       ...toData(d),
-      version: (prev?.version ?? 1) + 1,
+      version: prev.version + 1,
       previousVersionId: prevId,
     },
     include: { tags: true },
