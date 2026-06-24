@@ -1,4 +1,5 @@
 import { getSkill, reviseSkill } from "@/lib/storage/skills";
+import { readJsonBody } from "@/lib/api/json";
 import { SkillDraft } from "@/lib/types";
 import { z } from "zod";
 
@@ -21,8 +22,11 @@ export async function POST(
   ctx: { params: Promise<{ id: string }> },
 ) {
   const { id } = await ctx.params;
-  const body = await req.json();
-  const parsed = SkillRevise.safeParse(body);
+  const body = await readJsonBody(req);
+  if (!body.ok) {
+    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+  const parsed = SkillRevise.safeParse(body.data);
   if (!parsed.success) {
     return Response.json({ error: parsed.error.message }, { status: 400 });
   }

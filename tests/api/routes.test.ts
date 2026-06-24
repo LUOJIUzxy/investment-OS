@@ -45,6 +45,14 @@ function makeRequest(url: string, method: string, body?: unknown): Request {
   });
 }
 
+function makeRawRequest(url: string, method: string, rawBody: string): Request {
+  return new Request(`http://localhost${url}`, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: rawBody,
+  });
+}
+
 const baseAction = {
   assetName: "BTC",
   market: "WEB3",
@@ -123,6 +131,72 @@ describe("GET /api/actions", () => {
     const data = await res.json();
     expect(data.length).toBe(1);
     expect(data[0].market).toBe("WEB3");
+  });
+
+  it("filters by reviewed=true / reviewed=false", async () => {
+    // Seed one reviewed action and one unreviewed action
+    const reviewedRes = await actionsPOST(
+      makeRequest("/api/actions", "POST", {
+        ...baseAction,
+        assetName: "REVIEWED",
+      }),
+    );
+    const reviewedAction = await reviewedRes.json();
+    await reviewsPOST(
+      makeRequest("/api/reviews", "POST", {
+        actionId: reviewedAction.id,
+        score: 8,
+      }),
+    );
+    await actionsPOST(
+      makeRequest("/api/actions", "POST", {
+        ...baseAction,
+        assetName: "UNREVIEWED",
+      }),
+    );
+
+    const unreviewedRes = await actionsGET(
+      makeRequest("/api/actions?reviewed=false", "GET"),
+    );
+    const unreviewed = await unreviewedRes.json();
+    expect(unreviewed.length).toBe(1);
+    expect(unreviewed[0].asset.name).toBe("UNREVIEWED");
+
+    const onlyReviewedRes = await actionsGET(
+      makeRequest("/api/actions?reviewed=true", "GET"),
+    );
+    const onlyReviewed = await onlyReviewedRes.json();
+    expect(onlyReviewed.length).toBe(1);
+    expect(onlyReviewed[0].asset.name).toBe("REVIEWED");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Malformed JSON body → 400 (not 500)
+// ---------------------------------------------------------------------------
+describe("malformed JSON body", () => {
+  it("POST /api/actions returns 400 (not 500) for invalid JSON", async () => {
+    const req = makeRawRequest("/api/actions", "POST", "{ not valid json");
+    const res = await actionsPOST(req);
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.error).toBe("Invalid JSON body");
+  });
+
+  it("POST /api/actions/complete returns 400 for invalid JSON", async () => {
+    const req = makeRawRequest(
+      "/api/actions/complete",
+      "POST",
+      "not json at all",
+    );
+    const res = await completeActionPOST(req);
+    expect(res.status).toBe(400);
+  });
+
+  it("PATCH /api/profile returns 400 for invalid JSON", async () => {
+    const req = makeRawRequest("/api/profile", "PATCH", "}{");
+    const res = await profilePATCH(req);
+    expect(res.status).toBe(400);
   });
 });
 

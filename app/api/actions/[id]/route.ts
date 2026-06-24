@@ -1,4 +1,5 @@
 import { getAction, updateAction } from "@/lib/storage/actions";
+import { readJsonBody } from "@/lib/api/json";
 
 export async function GET(
   req: Request,
@@ -15,7 +16,10 @@ export async function PATCH(
   ctx: { params: Promise<{ id: string }> },
 ) {
   const { id } = await ctx.params;
-  const body = await req.json();
-  const action = await updateAction(id, body);
+  const body = await readJsonBody(req);
+  if (!body.ok) {
+    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+  const action = await updateAction(id, body.data as Record<string, unknown>);
   return Response.json(action);
 }
