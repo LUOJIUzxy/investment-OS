@@ -71,7 +71,7 @@ npm test
 | **DecisionCheck**     | A pre-trade rationality check: proposed inputs, traffic-light result (GREEN/YELLOW/RED), rationality score (1–10), risk flags, missing assumptions, suggested questions, recommendation from a fixed set.                                                                        |
 | **InvestmentJournal** | (V1.5) A dated journal entry: market view, macro/sector thoughts, mistakes and lessons this week, new ideas. Schema exists; UI arrives in V1.5.                                                                                                                                  |
 | **MistakePattern**    | (V1.5) A named behavioral pattern (e.g. FOMO chasing, ignoring stop-loss) with occurrence count, cumulative impact, and severity. Schema exists; pattern engine arrives in V1.5.                                                                                                 |
-| **UserProfile**       | Singleton profile: display name, methodology notes, risk tolerance. Referenced during decision checks.                                                                                                                                                                           |
+| **UserProfile**       | Singleton profile: display name, methodology notes, risk tolerance. A personal knowledge store — not yet fed into the AI prompt during decision checks (planned for V2).                                                                                                         |
 
 ---
 
@@ -114,7 +114,7 @@ Full-text keyword search plus structured filters: market, strategy type, tags, r
 
 ### Settings (`/settings`)
 
-Set your display name, risk tolerance, and methodology notes (your personal rulebook). Methodology notes are passed to the AI during decision checks.
+Set your display name, risk tolerance, and methodology notes (your personal rulebook). These settings are a personal knowledge store — methodology notes are not yet fed into the AI prompt during decision checks (planned for V2).
 
 ---
 

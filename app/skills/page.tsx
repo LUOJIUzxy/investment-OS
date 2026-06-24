@@ -1,37 +1,9 @@
 import React from "react";
 import Link from "next/link";
-
-interface Skill {
-  id: string;
-  name: string;
-  market: string;
-  strategyType: string;
-  scenario?: string | null;
-  executionRule?: string | null;
-  version: number;
-  previousVersionId?: string | null;
-  createdAt: string;
-}
-
-async function getSkills(): Promise<Skill[]> {
-  // In a Next.js server component we can fetch from the internal API.
-  // During static export / build the base URL must be absolute; at runtime
-  // it can be relative only in client components.  We use a simple try/catch
-  // so that the page degrades gracefully when called outside a running server.
-  try {
-    const baseUrl =
-      process.env.NEXT_PUBLIC_BASE_URL ??
-      `http://localhost:${process.env.PORT ?? 3000}`;
-    const res = await fetch(`${baseUrl}/api/skills`, { cache: "no-store" });
-    if (!res.ok) return [];
-    return (await res.json()) as Skill[];
-  } catch {
-    return [];
-  }
-}
+import { listSkills } from "@/lib/storage/skills";
 
 export default async function SkillsPage() {
-  const allSkills = await getSkills();
+  const allSkills = await listSkills();
 
   // A skill is superseded if another skill's previousVersionId points to it.
   const supersededIds = new Set(

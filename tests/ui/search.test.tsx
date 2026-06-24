@@ -8,14 +8,13 @@ vi.mock("next/navigation", () => ({
 const mockAction = {
   action: {
     id: "action-abc",
-    assetName: "Tesla",
-    ticker: "TSLA",
+    asset: { name: "Tesla", ticker: "TSLA", market: "US_STOCKS" },
     market: "US_STOCKS",
     actionType: "BUY",
     strategyType: "LONG_TERM_VALUE",
     time: "2024-03-15T10:00:00Z",
     review: { id: "review-1", score: 8 },
-    tags: [{ tag: "tech" }],
+    tags: [{ name: "tech" }],
   },
   score: 0.92,
 };

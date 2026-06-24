@@ -11,12 +11,23 @@ interface DecisionCheckRow {
   createdAt: string;
   market: string;
   strategyType: string;
-  assetName?: string | null;
+  rawInput?: string | null;
   trafficLight: string;
   recommendation: string;
   classification: string;
   rationalityScore: number;
   summary?: string | null;
+}
+
+/** Extract assetName from the rawInput JSON (DecisionInputT). Returns null if absent or unparseable. */
+function parseAssetName(rawInput?: string | null): string | null {
+  if (!rawInput) return null;
+  try {
+    const parsed = JSON.parse(rawInput) as Record<string, unknown>;
+    return typeof parsed.assetName === "string" ? parsed.assetName : null;
+  } catch {
+    return null;
+  }
 }
 
 function isTrafficLight(v: string): v is TrafficLightValue {
@@ -195,7 +206,7 @@ export default function DecisionCheckHistoryPage() {
                           marginTop: "0.15rem",
                         }}
                       >
-                        {row.assetName ?? "—"}
+                        {parseAssetName(row.rawInput) ?? "—"}
                         <span
                           style={{
                             color: "var(--muted)",

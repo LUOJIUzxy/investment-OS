@@ -8,14 +8,13 @@ import { MARKETS, STRATEGY_TYPES } from "@/lib/types";
 
 interface ActionRow {
   id: string;
-  assetName: string;
-  ticker?: string;
+  asset?: { name: string; ticker?: string | null; market: string } | null;
   market: string;
   actionType: string;
   strategyType: string;
   time: string;
   review: { id: string } | null;
-  tags: { tag: string }[];
+  tags: { name: string }[];
 }
 
 const ALL = "ALL";
@@ -183,8 +182,8 @@ export default function ActionsPage() {
                   }}
                 >
                   <span style={{ fontWeight: 600, fontSize: "1rem" }}>
-                    {a.assetName}
-                    {a.ticker && (
+                    {a.asset?.name}
+                    {a.asset?.ticker && (
                       <span
                         style={{
                           fontFamily: "monospace",
@@ -193,7 +192,7 @@ export default function ActionsPage() {
                           fontSize: "0.875rem",
                         }}
                       >
-                        {a.ticker}
+                        {a.asset.ticker}
                       </span>
                     )}
                   </span>

@@ -14,22 +14,22 @@ async function main() {
     data: {
       name: "Apple Inc.",
       ticker: "AAPL",
-      market: "US",
+      market: "US_STOCKS",
     },
   });
 
   await prisma.investmentAction.create({
     data: {
       assetId: asset.id,
-      market: "US",
+      market: "US_STOCKS",
       actionType: "BUY",
-      strategyType: "GROWTH",
+      strategyType: "LONG_TERM_VALUE",
       time: new Date("2025-01-15T09:30:00Z"),
       entryPrice: 230.5,
       targetPrice: 260.0,
       positionSize: "5%",
       reason: "Strong earnings momentum and AI integration roadmap.",
-      confidence: 75,
+      confidence: 4,
     },
   });
 

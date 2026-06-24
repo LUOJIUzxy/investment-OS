@@ -9,14 +9,13 @@ import { MARKETS, STRATEGY_TYPES } from "@/lib/types";
 interface ActionResult {
   action: {
     id: string;
-    assetName: string;
-    ticker?: string;
+    asset?: { name: string; ticker?: string | null; market: string } | null;
     market: string;
     actionType: string;
     strategyType: string;
     time: string;
     review: { id: string; score?: number } | null;
-    tags: { tag: string }[];
+    tags: { name: string }[];
   };
   score: number;
 }
@@ -328,8 +327,8 @@ export default function SearchPage() {
                     }}
                   >
                     <span style={{ fontWeight: 600, fontSize: "1rem" }}>
-                      {action.assetName}
-                      {action.ticker && (
+                      {action.asset?.name}
+                      {action.asset?.ticker && (
                         <span
                           style={{
                             fontFamily: "monospace",
@@ -338,7 +337,7 @@ export default function SearchPage() {
                             fontSize: "0.875rem",
                           }}
                         >
-                          {action.ticker}
+                          {action.asset.ticker}
                         </span>
                       )}
                     </span>

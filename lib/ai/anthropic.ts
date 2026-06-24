@@ -160,7 +160,19 @@ export class AnthropicProvider implements AIProvider {
     try {
       const text = await callClaude(buildDecisionCheckPrompt(input, context));
       const parsed = parseJson(text);
-      return ReportSchema.parse(parsed) as DecisionReport;
+      const report = ReportSchema.parse(parsed) as DecisionReport;
+      // Overwrite id arrays with deterministic values from our own search results
+      // — these must not depend on the model echoing them back correctly.
+      report.similarCaseIds = context.similarActions
+        .map((s) => s.action?.id)
+        .filter((id): id is string => !!id);
+      report.relevantSkillIds = context.relevantSkills
+        .map((s) => s.skill?.id)
+        .filter((id): id is string => !!id);
+      report.matchedPatternIds = context.pastFailures
+        .map((f) => f.action?.id)
+        .filter((id): id is string => !!id);
+      return report;
     } catch {
       return this.fallback.decisionCheck(input, context);
     }
