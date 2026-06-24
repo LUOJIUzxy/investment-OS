@@ -47,7 +47,7 @@ export default async function ActionDetailPage({ params }: Props) {
     market: string;
   } | null;
   const review = action.review as { id: string } | null;
-  const tags = (action.tags as { tag?: string; name?: string }[]) ?? [];
+  const tags = (action.tags as { id: string; name: string }[]) ?? [];
 
   return (
     <div
@@ -174,33 +174,27 @@ export default async function ActionDetailPage({ params }: Props) {
           <Row label="Notes" value={action.notes as string} />
           <Row
             label="Tags"
-            value={
-              tags.length > 0
-                ? tags.map((t) => t.tag ?? t.name ?? "").join(", ")
-                : null
-            }
+            value={tags.length > 0 ? tags.map((t) => t.name).join(", ") : null}
           />
         </div>
       </Card>
 
       {/* Actions */}
       <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
-        {!review && (
-          <Link
-            href={`/reviews/${id}`}
-            style={{
-              background: "var(--accent)",
-              color: "#fff",
-              textDecoration: "none",
-              padding: "0.5rem 1.1rem",
-              borderRadius: 6,
-              fontSize: "0.875rem",
-              fontWeight: 600,
-            }}
-          >
-            Review this action
-          </Link>
-        )}
+        <Link
+          href={`/reviews/${id}`}
+          style={{
+            background: "var(--accent)",
+            color: "#fff",
+            textDecoration: "none",
+            padding: "0.5rem 1.1rem",
+            borderRadius: 6,
+            fontSize: "0.875rem",
+            fontWeight: 600,
+          }}
+        >
+          {review ? "View / edit review" : "Review this action"}
+        </Link>
         <Link
           href={`/skills/new?fromAction=${id}`}
           style={{

@@ -78,6 +78,7 @@ export interface TextAreaProps extends BaseProps {
   onChange: (v: string) => void;
   placeholder?: string;
   rows?: number;
+  required?: boolean;
 }
 
 export function TextArea({
@@ -88,6 +89,7 @@ export function TextArea({
   onChange,
   placeholder,
   rows = 3,
+  required,
 }: TextAreaProps) {
   const fieldId = id ?? label.toLowerCase().replace(/\s+/g, "-");
   return (
@@ -99,6 +101,7 @@ export function TextArea({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         rows={rows}
+        required={required}
         style={{ ...inputBaseStyle, resize: "vertical" }}
       />
       {hint && <span style={hintStyle}>{hint}</span>}

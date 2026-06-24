@@ -26,6 +26,10 @@ describe("ActionNewPage — record form", () => {
     expect(screen.getByLabelText("Action Type")).toBeInTheDocument();
     expect(screen.getByLabelText("Strategy Type")).toBeInTheDocument();
     expect(screen.getByLabelText("Time")).toBeInTheDocument();
+
+    // Spot-check a couple of optional fields so a dropped field is caught
+    expect(screen.getByLabelText("Expected Outcome")).toBeInTheDocument();
+    expect(screen.getByLabelText("Stop Loss")).toBeInTheDocument();
   });
 
   it("shows a validation message and does not call fetch when assetName is empty", async () => {

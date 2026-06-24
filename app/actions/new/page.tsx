@@ -58,6 +58,7 @@ export default function ActionNewPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [completing, setCompleting] = useState(false);
+  const [completeError, setCompleteError] = useState("");
   const [completeResult, setCompleteResult] = useState<CompleteResult | null>(
     null,
   );
@@ -99,14 +100,18 @@ export default function ActionNewPage() {
   async function handleHelpComplete() {
     setCompleting(true);
     setCompleteResult(null);
+    setCompleteError("");
     try {
       const result = await postJSON<CompleteResult>(
         "/api/actions/complete",
         buildBody(),
       );
       setCompleteResult(result);
-    } catch {
-      // silently fail — don't block submit
+    } catch (err: unknown) {
+      // non-blocking: surface feedback but never prevent submit
+      setCompleteError(
+        err instanceof Error ? err.message : "Could not fetch coaching prompts",
+      );
     } finally {
       setCompleting(false);
     }
@@ -348,6 +353,12 @@ export default function ActionNewPage() {
             Get AI coaching prompts without blocking your submit
           </span>
         </div>
+
+        {completeError && (
+          <p style={{ color: "var(--red)", fontSize: "0.8125rem" }}>
+            {completeError}
+          </p>
+        )}
 
         {completeResult && (
           <Card title="Coaching prompts">
