@@ -161,7 +161,8 @@ export default function ReviewPage() {
       ...(couldBeBetter.trim() ? { couldBeBetter: couldBeBetter.trim() } : {}),
       ...(lesson.trim() ? { lesson: lesson.trim() } : {}),
       ...(score ? { score: parseInt(score, 10) } : {}),
-      ...(shouldBecomeSkill ? { shouldBecomeSkill } : {}),
+      // Always send the boolean so unchecking on an edit clears a stored `true`.
+      shouldBecomeSkill,
     };
   }
 
@@ -272,66 +273,71 @@ export default function ReviewPage() {
         </div>
       </div>
 
-      {/* Original action context */}
-      {action && (action.reason || action.expectedOutcome) && (
-        <Card title="Original record context">
-          <div
-            style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}
-          >
-            {action.reason && (
-              <div>
-                <span
-                  style={{
-                    color: "var(--muted)",
-                    fontSize: "0.8rem",
-                    fontWeight: 500,
-                    letterSpacing: "0.02em",
-                  }}
-                >
-                  Reason
-                </span>
-                <p style={{ fontSize: "0.9rem", marginTop: "0.25rem" }}>
-                  {action.reason}
-                </p>
-              </div>
-            )}
-            {action.expectedOutcome && (
-              <div>
-                <span
-                  style={{
-                    color: "var(--muted)",
-                    fontSize: "0.8rem",
-                    fontWeight: 500,
-                    letterSpacing: "0.02em",
-                  }}
-                >
-                  Expected Outcome
-                </span>
-                <p style={{ fontSize: "0.9rem", marginTop: "0.25rem" }}>
-                  {action.expectedOutcome}
-                </p>
-              </div>
-            )}
-            {action.tags.length > 0 && (
-              <div>
-                <span
-                  style={{
-                    color: "var(--muted)",
-                    fontSize: "0.8rem",
-                    fontWeight: 500,
-                    letterSpacing: "0.02em",
-                  }}
-                >
-                  Tags
-                </span>
-                <p style={{ fontSize: "0.9rem", marginTop: "0.25rem" }}>
-                  {action.tags.map((t) => t.name).join(", ")}
-                </p>
-              </div>
-            )}
-          </div>
-        </Card>
-      )}
+      {/* Original action context — render whenever there's any context to show */}
+      {action &&
+        (action.reason || action.expectedOutcome || action.tags.length > 0) && (
+          <Card title="Original record context">
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.75rem",
+              }}
+            >
+              {action.reason && (
+                <div>
+                  <span
+                    style={{
+                      color: "var(--muted)",
+                      fontSize: "0.8rem",
+                      fontWeight: 500,
+                      letterSpacing: "0.02em",
+                    }}
+                  >
+                    Reason
+                  </span>
+                  <p style={{ fontSize: "0.9rem", marginTop: "0.25rem" }}>
+                    {action.reason}
+                  </p>
+                </div>
+              )}
+              {action.expectedOutcome && (
+                <div>
+                  <span
+                    style={{
+                      color: "var(--muted)",
+                      fontSize: "0.8rem",
+                      fontWeight: 500,
+                      letterSpacing: "0.02em",
+                    }}
+                  >
+                    Expected Outcome
+                  </span>
+                  <p style={{ fontSize: "0.9rem", marginTop: "0.25rem" }}>
+                    {action.expectedOutcome}
+                  </p>
+                </div>
+              )}
+              {action.tags.length > 0 && (
+                <div>
+                  <span
+                    style={{
+                      color: "var(--muted)",
+                      fontSize: "0.8rem",
+                      fontWeight: 500,
+                      letterSpacing: "0.02em",
+                    }}
+                  >
+                    Tags
+                  </span>
+                  <p style={{ fontSize: "0.9rem", marginTop: "0.25rem" }}>
+                    {action.tags.map((t) => t.name).join(", ")}
+                  </p>
+                </div>
+              )}
+            </div>
+          </Card>
+        )}
 
       {/* Review form */}
       <form
@@ -608,22 +614,21 @@ export default function ReviewPage() {
             {submitting ? "Saving…" : "Save Review"}
           </button>
 
-          {shouldBecomeSkill && (
-            <Link
-              href={`/skills/new?fromAction=${actionId}`}
-              style={{
-                background: "transparent",
-                border: "1px solid rgba(255,255,255,0.15)",
-                color: "var(--muted)",
-                textDecoration: "none",
-                padding: "0.5rem 1.1rem",
-                borderRadius: 6,
-                fontSize: "0.875rem",
-              }}
-            >
-              Make this a skill →
-            </Link>
-          )}
+          {/* Always offer the skill link, regardless of the checkbox state. */}
+          <Link
+            href={`/skills/new?fromAction=${actionId}`}
+            style={{
+              background: "transparent",
+              border: "1px solid rgba(255,255,255,0.15)",
+              color: "var(--muted)",
+              textDecoration: "none",
+              padding: "0.5rem 1.1rem",
+              borderRadius: 6,
+              fontSize: "0.875rem",
+            }}
+          >
+            Make this a skill →
+          </Link>
 
           <Link
             href={`/actions/${actionId}`}

@@ -196,13 +196,14 @@ describe("ReviewPage — review form", () => {
     await userEvent.click(submitBtn);
 
     await waitFor(() => {
-      expect(mockFetch).toHaveBeenCalledWith(
-        "/api/reviews",
-        expect.objectContaining({
-          method: "POST",
-          body: expect.stringContaining("action-123"),
-        }),
+      const reviewCall = mockFetch.mock.calls.find(
+        (call) => call[0] === "/api/reviews",
       );
+      expect(reviewCall).toBeDefined();
+      expect(reviewCall![1]).toMatchObject({ method: "POST" });
+      const body = reviewCall![1].body as string;
+      expect(body).toContain('"actionId":"action-123"');
+      expect(body).toContain('"actualOutcome":"Position closed at break-even"');
     });
 
     await waitFor(() => {
