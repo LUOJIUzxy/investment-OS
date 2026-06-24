@@ -32,9 +32,21 @@ The goal is to **compound decision quality**, not maximize short-term profit.
   - `FallbackProvider` — deterministic rule-based logic implementing the same contracts; the whole
     app works offline with no key. AI parse failures fall back to this path per-call.
 
-## 3. MVP Scope (this build = roadmap V1 + V1.5)
+## 3. MVP Scope — phased build (decided 2026-06-24)
 
-In scope now:
+**Build order:** ship **V1 first** as a working app, then add **V1.5** in a second pass.
+
+- **V1 (this implementation plan):** Record Action, Review Action, Extract Skill (incl. versioning),
+  Decision Check (traffic-light), Cockpit Dashboard, Search, Settings.
+- **V1.5 (next plan):** Investment Journal, Mistake Pattern Engine, Markdown Export.
+
+Note: the data model, AI interface, and search/pattern interfaces are all built in V1 so V1.5 is
+additive (schema includes Journal/MistakePattern tables from the first migration; dashboard
+"Today's Focus" / "Top Mistakes" render empty-state until the engine lands in V1.5).
+**Pattern Engine depth (when built):** seeded deterministic rule registry **plus** optional
+AI-suggested novel patterns.
+
+In scope across V1 + V1.5:
 
 1. Record Action
 2. Review Action
