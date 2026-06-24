@@ -55,14 +55,39 @@ async function callClaude(
 }
 
 /**
- * Parse JSON from a Claude response (strips markdown fences if present).
+ * Parse JSON from a Claude response. Robust to surrounding prose / fences:
+ *  1. direct parse
+ *  2. strip a leading/trailing markdown code fence, then parse
+ *  3. slice the substring between the FIRST `{` and the LAST `}`, then parse
+ * Throws if all attempts fail (caller delegates to FallbackProvider).
  */
 function parseJson(text: string): unknown {
+  // 1. Direct parse
+  try {
+    return JSON.parse(text.trim());
+  } catch {
+    // fall through
+  }
+
+  // 2. Strip markdown fences (allow prose before the opening fence)
   const stripped = text
-    .replace(/^```(?:json)?\s*/m, "")
-    .replace(/```\s*$/m, "")
+    .replace(/^[\s\S]*?```(?:json)?\s*/m, "")
+    .replace(/```[\s\S]*$/m, "")
     .trim();
-  return JSON.parse(stripped);
+  try {
+    return JSON.parse(stripped);
+  } catch {
+    // fall through
+  }
+
+  // 3. Slice between first `{` and last `}`
+  const first = text.indexOf("{");
+  const last = text.lastIndexOf("}");
+  if (first !== -1 && last !== -1 && last > first) {
+    return JSON.parse(text.slice(first, last + 1));
+  }
+
+  throw new Error("No parseable JSON found in response");
 }
 
 /**

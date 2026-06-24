@@ -19,8 +19,7 @@ IMPORTANT FIELDS (flag as missing if absent or null):
 - takeProfit: where will you take profit?
 - confidence: how confident are you? (1-5)
 - positionSize: how large is this position relative to your portfolio?
-- thesis: what is the core investment thesis?
-- invalidation: what would invalidate your thesis?
+- marketContext: what is the broader market backdrop for this move?
 
 Respond ONLY with a JSON object in this exact shape (no prose outside the JSON):
 {

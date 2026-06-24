@@ -49,12 +49,8 @@ it("decision check goes RED on matched failure pattern", async () => {
     ctx as any,
   );
   expect(r.trafficLight).toBe("RED");
-  expect([
-    "AVOID_IMPULSIVE_ACTION",
-    "WAIT",
-    "REDUCE_POSITION",
-    "CLARIFY_THESIS",
-  ]).toContain(r.recommendation);
+  // No positionSize provided → must be the avoid recommendation.
+  expect(r.recommendation).toBe("AVOID_IMPULSIVE_ACTION");
 });
 
 it("decision check YELLOW when assumptions missing, GREEN when complete & calm", async () => {
@@ -63,6 +59,8 @@ it("decision check YELLOW when assumptions missing, GREEN when complete & calm",
     { similarActions: [], relevantSkills: [], pastFailures: [] } as any,
   );
   expect(y.trafficLight).toBe("YELLOW");
+  // 5 missing assumptions, 0 emotional flags → 10 - 1.5*5 = 2.5 → round → 3.
+  expect(y.rationalityScore).toBe(3);
   const g = await ai.decisionCheck(
     {
       market: "US_STOCKS",
@@ -76,6 +74,8 @@ it("decision check YELLOW when assumptions missing, GREEN when complete & calm",
     { similarActions: [], relevantSkills: [], pastFailures: [] } as any,
   );
   expect(g.trafficLight).toBe("GREEN");
+  // 0 missing assumptions, 0 emotional flags → 10.
+  expect(g.rationalityScore).toBe(10);
 });
 
 it("extracts a specific, non-generic skill", async () => {
