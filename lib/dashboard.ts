@@ -180,7 +180,7 @@ export async function getDashboard(): Promise<DashboardData> {
           ? "RED"
           : top.severity === "MEDIUM"
             ? "YELLOW"
-            : "YELLOW",
+            : "GREEN",
     };
   } else {
     // Fallback: most recent review with low score (≤4) or thesisCorrect===false

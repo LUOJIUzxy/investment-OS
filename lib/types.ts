@@ -116,3 +116,16 @@ export interface DecisionReport {
   trafficLight: TrafficLight;
   recommendation: Recommendation;
 }
+
+export const JournalInput = z.object({
+  title: z.string().min(1),
+  date: z.string().datetime(),
+  marketView: z.string().optional(),
+  macroThoughts: z.string().optional(),
+  sectorThoughts: z.string().optional(),
+  mistakesThisWeek: z.string().optional(),
+  lessonsThisWeek: z.string().optional(),
+  newIdeas: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+});
+export type JournalInputT = z.infer<typeof JournalInput>;

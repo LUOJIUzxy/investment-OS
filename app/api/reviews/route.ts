@@ -1,6 +1,7 @@
 import { upsertReview } from "@/lib/storage/reviews";
 import { readJsonBody } from "@/lib/api/json";
 import { ReviewInput } from "@/lib/types";
+import { recomputePatterns } from "@/lib/patterns/engine";
 
 export async function POST(req: Request) {
   const body = await readJsonBody(req);
@@ -12,5 +13,14 @@ export async function POST(req: Request) {
     return Response.json({ error: parsed.error.message }, { status: 400 });
   }
   const review = await upsertReview(parsed.data);
+
+  // Fire deterministic recompute synchronously so the cockpit is immediately
+  // up-to-date. Wrap in try/catch so a recompute failure never 500s the review save.
+  try {
+    await recomputePatterns();
+  } catch (err) {
+    console.error("[reviews POST] recomputePatterns failed:", err);
+  }
+
   return Response.json(review);
 }

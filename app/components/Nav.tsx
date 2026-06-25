@@ -6,8 +6,11 @@ const links = [
   { href: "/", label: "Dashboard" },
   { href: "/actions", label: "Actions" },
   { href: "/skills", label: "Skills" },
+  { href: "/journal", label: "Journal" },
   { href: "/decision-check", label: "Decision Check" },
+  { href: "/patterns", label: "Patterns" },
   { href: "/search", label: "Search" },
+  { href: "/export", label: "Export" },
   { href: "/settings", label: "Settings" },
 ];
 

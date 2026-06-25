@@ -117,6 +117,61 @@ describe("AnthropicProvider fallback on SDK error", () => {
   });
 });
 
+describe("AnthropicProvider fallback on SDK error — summarizeJournal / suggestPatterns", () => {
+  const baseJournalInput = {
+    title: "Week 25 Review",
+    marketView: "Bullish on tech",
+    macroThoughts: "Rate cuts expected",
+    sectorThoughts: null,
+    mistakesThisWeek: "Chased momentum",
+    lessonsThisWeek: "Wait for pullback",
+    newIdeas: null,
+  };
+
+  it("summarizeJournal returns valid fallback shape when SDK throws", async () => {
+    mockCreate.mockRejectedValue(new Error("Network error"));
+
+    const result = await ai.summarizeJournal(baseJournalInput);
+
+    expect(Array.isArray(result.themes)).toBe(true);
+    expect(Array.isArray(result.linkedSkillSuggestions)).toBe(true);
+  });
+
+  it("summarizeJournal returns valid fallback shape when SDK returns non-JSON", async () => {
+    mockCreate.mockResolvedValue(
+      makeTextResponse("Sorry, I cannot help with that."),
+    );
+
+    const result = await ai.summarizeJournal(baseJournalInput);
+
+    expect(Array.isArray(result.themes)).toBe(true);
+    expect(Array.isArray(result.linkedSkillSuggestions)).toBe(true);
+  });
+
+  it("suggestPatterns returns [] fallback when SDK throws", async () => {
+    mockCreate.mockRejectedValue(new Error("Rate limit"));
+
+    const result = await ai.suggestPatterns([]);
+
+    expect(result).toEqual([]);
+  });
+
+  it("suggestPatterns returns [] fallback when SDK returns non-JSON", async () => {
+    mockCreate.mockResolvedValue(
+      makeTextResponse("I cannot process this request."),
+    );
+
+    const result = await ai.suggestPatterns([
+      {
+        action: { id: "a1", assetName: "BTC", market: "WEB3" },
+        review: { score: 3, thesisCorrect: false, whatWentWrong: "FOMO entry" },
+      },
+    ]);
+
+    expect(Array.isArray(result)).toBe(true);
+  });
+});
+
 describe("AnthropicProvider fallback on malformed/non-JSON response", () => {
   it("decisionCheck falls back when SDK returns non-JSON prose", async () => {
     mockCreate.mockResolvedValue(

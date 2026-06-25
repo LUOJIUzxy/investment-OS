@@ -60,6 +60,56 @@ export interface DecisionContext {
 }
 
 // ---------------------------------------------------------------------------
+// JournalForAI — minimal journal fields passed to AI (mirrors Prisma nullable columns)
+// ---------------------------------------------------------------------------
+
+export interface JournalForAI {
+  title: string;
+  marketView?: string | null;
+  macroThoughts?: string | null;
+  sectorThoughts?: string | null;
+  mistakesThisWeek?: string | null;
+  lessonsThisWeek?: string | null;
+  newIdeas?: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// ReviewForAI — minimal review fields passed to AI for pattern suggestions
+// ---------------------------------------------------------------------------
+
+export interface ReviewForAI {
+  score?: number | null;
+  thesisCorrect?: boolean | null;
+  whatWentWrong?: string | null;
+  behavioralMistakes?: string | null;
+  priceMovement?: string | null;
+  lesson?: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// PatternSuggestionsSchema — Zod validation for suggestPatterns output
+// ---------------------------------------------------------------------------
+
+export const PatternSuggestionsSchema = z.array(
+  z.object({
+    key: z.string().regex(/^[a-z0-9_]+$/, "key must be slug-cased"),
+    name: z.string(),
+    description: z.string(),
+    severity: z.enum(["LOW", "MEDIUM", "HIGH"]),
+    relatedActionIds: z.array(z.string()),
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// JournalSummarySchema — Zod validation for summarizeJournal output
+// ---------------------------------------------------------------------------
+
+export const JournalSummarySchema = z.object({
+  themes: z.array(z.string()),
+  linkedSkillSuggestions: z.array(z.string()),
+});
+
+// ---------------------------------------------------------------------------
 // ReportSchema — Zod validation for DecisionReport
 // ---------------------------------------------------------------------------
 
@@ -104,4 +154,20 @@ export interface AIProvider {
     input: DecisionInputT,
     context: DecisionContext,
   ): Promise<DecisionReport>;
+
+  summarizeJournal(
+    entry: JournalForAI,
+  ): Promise<{ themes: string[]; linkedSkillSuggestions: string[] }>;
+
+  suggestPatterns(
+    cases: { action: ActionForAI; review: ReviewForAI }[],
+  ): Promise<
+    {
+      key: string;
+      name: string;
+      description: string;
+      severity: "LOW" | "MEDIUM" | "HIGH";
+      relatedActionIds: string[];
+    }[]
+  >;
 }
