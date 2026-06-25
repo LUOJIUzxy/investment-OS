@@ -60,6 +60,29 @@ export interface DecisionContext {
 }
 
 // ---------------------------------------------------------------------------
+// JournalForAI — minimal journal fields passed to AI (mirrors Prisma nullable columns)
+// ---------------------------------------------------------------------------
+
+export interface JournalForAI {
+  title: string;
+  marketView?: string | null;
+  macroThoughts?: string | null;
+  sectorThoughts?: string | null;
+  mistakesThisWeek?: string | null;
+  lessonsThisWeek?: string | null;
+  newIdeas?: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// JournalSummarySchema — Zod validation for summarizeJournal output
+// ---------------------------------------------------------------------------
+
+export const JournalSummarySchema = z.object({
+  themes: z.array(z.string()),
+  linkedSkillSuggestions: z.array(z.string()),
+});
+
+// ---------------------------------------------------------------------------
 // ReportSchema — Zod validation for DecisionReport
 // ---------------------------------------------------------------------------
 
@@ -104,4 +127,8 @@ export interface AIProvider {
     input: DecisionInputT,
     context: DecisionContext,
   ): Promise<DecisionReport>;
+
+  summarizeJournal(
+    entry: JournalForAI,
+  ): Promise<{ themes: string[]; linkedSkillSuggestions: string[] }>;
 }

@@ -5,7 +5,12 @@ import type {
   DecisionInputT,
   DecisionReport,
 } from "@/lib/types";
-import type { AIProvider, ActionForAI, DecisionContext } from "./provider";
+import type {
+  AIProvider,
+  ActionForAI,
+  DecisionContext,
+  JournalForAI,
+} from "./provider";
 
 /**
  * FallbackProvider — deterministic, no network, always works.
@@ -302,5 +307,63 @@ export class FallbackProvider implements AIProvider {
       trafficLight,
       recommendation,
     };
+  }
+
+  // -------------------------------------------------------------------------
+  // summarizeJournal
+  // -------------------------------------------------------------------------
+  async summarizeJournal(
+    entry: JournalForAI,
+  ): Promise<{ themes: string[]; linkedSkillSuggestions: string[] }> {
+    // Derive themes from non-empty observation fields (marketView, macroThoughts,
+    // sectorThoughts, newIdeas). Truncate to a short phrase and cap at 5.
+    const observationFields: Array<string | null | undefined> = [
+      entry.marketView,
+      entry.macroThoughts,
+      entry.sectorThoughts,
+      entry.newIdeas,
+    ];
+
+    const rawThemes: string[] = [];
+    for (const field of observationFields) {
+      if (!field?.trim()) continue;
+      // Take the first sentence or first 60 chars as a concise phrase.
+      const firstSentence = field.split(/[.!?]/)[0]?.trim() ?? "";
+      const phrase =
+        firstSentence.length > 60
+          ? firstSentence.slice(0, 57) + "..."
+          : firstSentence;
+      if (phrase) rawThemes.push(phrase);
+    }
+
+    // Deduplicate (case-insensitive) and cap at 5.
+    const seen = new Set<string>();
+    const themes: string[] = [];
+    for (const t of rawThemes) {
+      const key = t.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        themes.push(t);
+      }
+      if (themes.length >= 5) break;
+    }
+
+    // Derive linkedSkillSuggestions from mistakes and lessons, phrased as
+    // specific, calm skill-building disciplines. Never generic platitudes.
+    const linkedSkillSuggestions: string[] = [];
+
+    if (entry.mistakesThisWeek?.trim()) {
+      const mistake = entry.mistakesThisWeek.trim();
+      linkedSkillSuggestions.push(
+        `Build a pre-entry checklist to prevent: ${mistake}`,
+      );
+    }
+
+    if (entry.lessonsThisWeek?.trim()) {
+      const lesson = entry.lessonsThisWeek.trim();
+      linkedSkillSuggestions.push(`Codify as an execution rule: ${lesson}`);
+    }
+
+    return { themes, linkedSkillSuggestions };
   }
 }

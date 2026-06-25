@@ -12,11 +12,14 @@ import { buildRecordPrompt } from "@/lib/prompts/record";
 import { buildReviewPrompt } from "@/lib/prompts/review";
 import { buildExtractSkillPrompt } from "@/lib/prompts/extractSkill";
 import { buildDecisionCheckPrompt } from "@/lib/prompts/decisionCheck";
+import { buildJournalPrompt } from "@/lib/prompts/journal";
 import {
   ReportSchema,
+  JournalSummarySchema,
   type AIProvider,
   type ActionForAI,
   type DecisionContext,
+  type JournalForAI,
 } from "./provider";
 import { FallbackProvider } from "./fallback";
 import { z } from "zod";
@@ -175,6 +178,18 @@ export class AnthropicProvider implements AIProvider {
       return report;
     } catch {
       return this.fallback.decisionCheck(input, context);
+    }
+  }
+
+  async summarizeJournal(
+    entry: JournalForAI,
+  ): Promise<{ themes: string[]; linkedSkillSuggestions: string[] }> {
+    try {
+      const text = await callClaude(buildJournalPrompt(entry));
+      const parsed = parseJson(text);
+      return JournalSummarySchema.parse(parsed);
+    } catch {
+      return this.fallback.summarizeJournal(entry);
     }
   }
 }
