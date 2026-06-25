@@ -20,16 +20,17 @@ export async function GET(req: Request) {
     ? (typesParam.split(",").filter(Boolean) as ("action" | "skill")[])
     : undefined;
 
-  // Numeric fields
-  const minScore = searchParams.get("minScore")
-    ? Number(searchParams.get("minScore"))
-    : undefined;
-  const maxScore = searchParams.get("maxScore")
-    ? Number(searchParams.get("maxScore"))
-    : undefined;
-  const minConfidence = searchParams.get("minConfidence")
-    ? Number(searchParams.get("minConfidence"))
-    : undefined;
+  // Numeric fields — ignore non-finite values (e.g. "abc" → NaN) so junk
+  // never reaches the Prisma filters.
+  const parseNum = (key: string): number | undefined => {
+    const raw = searchParams.get(key);
+    if (raw === null || raw === "") return undefined;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : undefined;
+  };
+  const minScore = parseNum("minScore");
+  const maxScore = parseNum("maxScore");
+  const minConfidence = parseNum("minConfidence");
 
   // Boolean fields
   const thesisCorrectParam = searchParams.get("thesisCorrect");

@@ -114,7 +114,7 @@ export default function SettingsPage() {
               }}
               placeholder="Your personal investment methodology, rules, and principles…"
               rows={8}
-              hint="Captured here as your personal rulebook — referenced during decision checks."
+              hint="Captured here as your personal rulebook. (Stored for your reference — not yet fed into the AI decision check; planned for a later version.)"
             />
 
             {error && (

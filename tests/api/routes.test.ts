@@ -246,6 +246,32 @@ describe("PATCH /api/actions/[id]", () => {
     const data = await res.json();
     expect(data.notes).toBe("test note");
   });
+
+  it("ignores unknown fields rather than 500ing", async () => {
+    const createRes = await actionsPOST(
+      makeRequest("/api/actions", "POST", baseAction),
+    );
+    const created = await createRes.json();
+    const req = makeRequest(`/api/actions/${created.id}`, "PATCH", {
+      notes: "kept",
+      bogusColumn: "dropped",
+    });
+    const res = await actionByIdPATCH(req, {
+      params: Promise.resolve({ id: created.id }),
+    });
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.notes).toBe("kept");
+    expect(data.bogusColumn).toBeUndefined();
+  });
+
+  it("returns 400 for a non-object body", async () => {
+    const req = makeRequest(`/api/actions/anything`, "PATCH", 42 as never);
+    const res = await actionByIdPATCH(req, {
+      params: Promise.resolve({ id: "anything" }),
+    });
+    expect(res.status).toBe(400);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -309,6 +335,14 @@ describe("POST /api/reviews/assist", () => {
     expect(Array.isArray(data.mismatches)).toBe(true);
     expect(Array.isArray(data.insights)).toBe(true);
     expect(typeof data.suggestedLesson).toBe("string");
+  });
+
+  it("returns 400 when action/review objects are missing", async () => {
+    const req = makeRequest("/api/reviews/assist", "POST", {
+      action: "not-an-object",
+    });
+    const res = await reviewsAssistPOST(req);
+    expect(res.status).toBe(400);
   });
 });
 
@@ -523,6 +557,14 @@ describe("GET /api/search", () => {
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.actions.length).toBeGreaterThan(0);
+  });
+
+  it("ignores a non-numeric minScore instead of erroring", async () => {
+    const req = makeRequest("/api/search?q=BTC&minScore=abc", "GET");
+    const res = await searchGET(req);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(Array.isArray(data.actions)).toBe(true);
   });
 
   it("parses tags as comma-split array", async () => {

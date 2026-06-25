@@ -11,15 +11,22 @@ export async function PATCH(req: Request) {
   if (!body.ok) {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 });
   }
-  const { displayName, methodologyNotes, riskTolerance } = body.data as {
-    displayName?: string;
-    methodologyNotes?: string;
-    riskTolerance?: string;
-  };
+  const raw = body.data;
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return Response.json(
+      { error: "Body must be a JSON object" },
+      { status: 400 },
+    );
+  }
+  // Only accept string values for the known fields; ignore everything else so
+  // wrong-typed input never reaches Prisma.
+  const asString = (v: unknown): string | undefined =>
+    typeof v === "string" ? v : undefined;
+  const fields = raw as Record<string, unknown>;
   const profile = await updateProfile({
-    displayName,
-    methodologyNotes,
-    riskTolerance,
+    displayName: asString(fields.displayName),
+    methodologyNotes: asString(fields.methodologyNotes),
+    riskTolerance: asString(fields.riskTolerance),
   });
   return Response.json(profile);
 }
