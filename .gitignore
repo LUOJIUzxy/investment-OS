@@ -9,3 +9,6 @@ prisma/dev.db-journal
 tsconfig.tsbuildinfo
 .DS_Store
 next-env.d.ts
+
+# BMAD personal (per-user) config — installer regenerates it
+**/config.user.toml
