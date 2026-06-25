@@ -1,11 +1,16 @@
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import JSZip from "jszip";
 import { prisma } from "@/lib/storage/prisma";
-import { createAction } from "@/lib/storage/actions";
+import { createAction, getAction } from "@/lib/storage/actions";
 import { createJournal } from "@/lib/storage/journal";
+import { createSkill } from "@/lib/storage/skills";
+import { upsertReview } from "@/lib/storage/reviews";
 import {
   actionToMarkdown,
+  reviewToMarkdown,
+  skillToMarkdown,
   journalToMarkdown,
+  patternToMarkdown,
   buildVaultZip,
 } from "@/lib/export/markdown";
 
@@ -33,6 +38,44 @@ async function seedJournal() {
     macroThoughts: "Fed hold expected",
     tags: ["macro"],
   } as any);
+}
+
+/** Seed an action plus an attached review; returns the action *with* review. */
+async function seedActionWithReview() {
+  const action = await seedAction();
+  await upsertReview({
+    actionId: action.id,
+    thesisCorrect: false,
+    score: 4,
+    whatWentWrong: "Sized in too early before confirmation",
+    lesson: "Wait for the breakout to hold before entering",
+  } as any);
+  // Re-fetch so the action carries its review relation.
+  return (await getAction(action.id))!;
+}
+
+async function seedSkill() {
+  return createSkill({
+    name: "Wait for breakout confirmation",
+    market: "US_STOCKS",
+    strategyType: "SHORT_TERM_SENTIMENT",
+    scenario: "Breakout day on high volume",
+    executionRule: "Only enter after price holds above the breakout level",
+    relatedCaseIds: [],
+  } as any);
+}
+
+async function seedPattern() {
+  return prisma.mistakePattern.create({
+    data: {
+      key: "fomo_chasing",
+      name: "FOMO Chasing",
+      description: "Entering positions late out of fear of missing out",
+      severity: "HIGH",
+      occurrenceCount: 3,
+      cumulativeImpact: 15,
+    },
+  });
 }
 
 // ── test setup ────────────────────────────────────────────────────────────────
@@ -92,6 +135,95 @@ describe("actionToMarkdown", () => {
     expect(md).not.toContain("undefined");
     expect(md).not.toContain("null");
   });
+
+  it("emits valid single-line YAML for a scalar containing a colon and a newline", async () => {
+    const action = await createAction({
+      assetName: "NVDA",
+      ticker: "NVDA",
+      market: "US_STOCKS",
+      actionType: "BUY",
+      strategyType: "SHORT_TERM_SENTIMENT",
+      time: new Date("2026-01-15T10:00:00Z").toISOString(),
+      emotionalState: "feeling anxious:\nmarket dropping",
+    } as any);
+    const md = actionToMarkdown(action as any);
+
+    // Isolate the frontmatter block.
+    const fmMatch = md.match(/^---\n([\s\S]*?)\n---/);
+    expect(fmMatch).not.toBeNull();
+    const fm = fmMatch![1];
+
+    // The emotionalState line must be fully double-quoted with the newline
+    // rendered as the literal escape \n (NOT a raw line break), so it stays
+    // on ONE physical line.
+    const esLine = fm.split("\n").find((l) => l.startsWith("emotionalState:"));
+    expect(esLine).toBeDefined();
+    expect(esLine).toBe('emotionalState: "feeling anxious:\\nmarket dropping"');
+    // And the raw newline must NOT appear inside the frontmatter value.
+    expect(fm).not.toContain("feeling anxious:\nmarket dropping");
+  });
+});
+
+describe("reviewToMarkdown", () => {
+  it("includes frontmatter type: review with the actionId", async () => {
+    const action = await seedActionWithReview();
+    const md = reviewToMarkdown(action.review as any, action as any);
+    expect(md).toMatch(/^---\n/);
+    expect(md).toContain("type: review");
+    expect(md).toContain(`actionId: ${action.id}`);
+  });
+
+  it("renders ## sections for whatWentWrong and lesson", async () => {
+    const action = await seedActionWithReview();
+    const md = reviewToMarkdown(action.review as any, action as any);
+    expect(md).toContain("## What Went Wrong");
+    expect(md).toContain("Sized in too early before confirmation");
+    expect(md).toContain("## Lesson");
+    expect(md).toContain("Wait for the breakout to hold before entering");
+  });
+});
+
+describe("skillToMarkdown", () => {
+  it("includes frontmatter type: skill", async () => {
+    const skill = await seedSkill();
+    const md = skillToMarkdown(skill as any);
+    expect(md).toMatch(/^---\n/);
+    expect(md).toContain("type: skill");
+    expect(md).toContain("Wait for breakout confirmation");
+  });
+
+  it("renders a ## Execution Rule section", async () => {
+    const skill = await seedSkill();
+    const md = skillToMarkdown(skill as any);
+    expect(md).toContain("## Execution Rule");
+    expect(md).toContain(
+      "Only enter after price holds above the breakout level",
+    );
+  });
+});
+
+describe("patternToMarkdown", () => {
+  it("includes frontmatter type: pattern with key and severity", async () => {
+    const pattern = await seedPattern();
+    const md = patternToMarkdown({
+      ...pattern,
+      relatedActions: [],
+    } as any);
+    expect(md).toMatch(/^---\n/);
+    expect(md).toContain("type: pattern");
+    expect(md).toContain("key: fomo_chasing");
+    expect(md).toContain("severity: HIGH");
+  });
+
+  it("renders a ## Description section", async () => {
+    const pattern = await seedPattern();
+    const md = patternToMarkdown({
+      ...pattern,
+      relatedActions: [],
+    } as any);
+    expect(md).toContain("## Description");
+    expect(md).toContain("Entering positions late out of fear of missing out");
+  });
 });
 
 describe("journalToMarkdown", () => {
@@ -143,6 +275,21 @@ describe("buildVaultZip", () => {
     const hasJournal = fileNames.some((f) => f.startsWith("Journal/"));
     expect(hasAction).toBe(true);
     expect(hasJournal).toBe(true);
+  });
+
+  it("contains Reviews/, Skills/, and Patterns/ entries when those are seeded", async () => {
+    await seedActionWithReview(); // creates an action + review
+    await seedSkill();
+    await seedPattern();
+
+    const bytes = await buildVaultZip();
+    const zip = await JSZip.loadAsync(bytes);
+    // Exclude JSZip synthetic directory entries.
+    const fileNames = Object.keys(zip.files).filter((f) => !zip.files[f].dir);
+
+    expect(fileNames.some((f) => f.startsWith("Reviews/"))).toBe(true);
+    expect(fileNames.some((f) => f.startsWith("Skills/"))).toBe(true);
+    expect(fileNames.some((f) => f.startsWith("Patterns/"))).toBe(true);
   });
 
   it("slugged filenames end with .md", async () => {

@@ -96,21 +96,45 @@ type PatternLike = {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+/**
+ * Emit a single YAML scalar, quoting + escaping when necessary so the result is
+ * always valid single-line YAML (safe to import into Obsidian).
+ *
+ * Quoting is required when the value contains any structurally-significant
+ * character (`:` `"` `#` newline/CR), starts with a YAML indicator
+ * (`#[]{}>|*&!?` or a leading space), or has leading/trailing whitespace.
+ * When quoting, escapes are applied in order:
+ *   backslash → `\\`, double-quote → `\"`, newline → `\n`, CR → `\r`, tab → `\t`.
+ * The newline becomes the literal two-char escape `\n`, keeping the scalar on
+ * one line.
+ */
+function yamlScalar(value: string): string {
+  const needsQuote =
+    /[:"#\n\r\t]/.test(value) ||
+    /^[#[\]{}>|*&!?\s]/.test(value) ||
+    /\s$/.test(value) ||
+    value === "";
+  if (!needsQuote) return value;
+  const escaped = value
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, "\\n")
+    .replace(/\r/g, "\\r")
+    .replace(/\t/g, "\\t");
+  return `"${escaped}"`;
+}
+
 /** Produce a YAML frontmatter block. Only non-null/undefined values are emitted. */
 function frontmatter(fields: Record<string, unknown>): string {
   const lines: string[] = ["---"];
   for (const [k, v] of Object.entries(fields)) {
     if (v === null || v === undefined) continue;
     if (typeof v === "string") {
-      // Escape if contains colon or special chars
-      const safe =
-        v.includes(":") || v.includes('"') ? `"${v.replace(/"/g, '\\"')}"` : v;
-      lines.push(`${k}: ${safe}`);
+      lines.push(`${k}: ${yamlScalar(v)}`);
     } else if (Array.isArray(v)) {
       if (v.length === 0) continue;
-      lines.push(
-        `${k}: [${v.map((s) => `"${String(s).replace(/"/g, '\\"')}"`.replace(/"/g, '"')).join(", ")}]`,
-      );
+      // Inline (flow) sequence; each item escaped + quoted as a YAML scalar.
+      lines.push(`${k}: [${v.map((s) => yamlScalar(String(s))).join(", ")}]`);
     } else {
       lines.push(`${k}: ${v}`);
     }
@@ -321,6 +345,8 @@ export async function buildSingleDocument(
   const parts: string[] = [];
   const include = (t: ExportType) => !type || type === "all" || type === t;
 
+  // Reviews live on the action record, so we co-fetch actions whenever either
+  // actions or reviews are requested, then emit each section from that one list.
   if (include("action") || include("review")) {
     const actions = await listActions();
     if (include("action") && actions.length) {

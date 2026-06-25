@@ -37,6 +37,7 @@ export async function GET(req: Request) {
   }
 
   if (mode === "vault") {
+    // Vault mode intentionally ignores `type` — it always exports the full vault.
     const bytes = await buildVaultZip();
     return new Response(Buffer.from(bytes), {
       headers: {
