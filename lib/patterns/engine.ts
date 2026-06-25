@@ -122,6 +122,10 @@ export async function recomputePatterns(): Promise<MistakePatternRow[]> {
         occurrenceCount: agg.occurrenceCount,
         cumulativeImpact: agg.cumulativeImpact,
         lastSeen: agg.lastSeen,
+        // CREATE path: Prisma's nested create does not accept `set` (update-only).
+        // For a fresh row `connect` is equivalent to `set` — both establish exactly
+        // these relations with nothing to replace. The UPDATE path below uses `set`
+        // (the spec's requirement) where replace-vs-append actually matters.
         relatedActions: {
           connect: agg.relatedActionIds.map((id) => ({ id })),
         },

@@ -155,8 +155,9 @@ describe("recomputePatterns", () => {
 
     const avgDown = patterns.find((p) => p.key === "averaging_down_losers");
     expect(avgDown).toBeDefined();
-    expect(avgDown!.occurrenceCount).toBeGreaterThanOrEqual(1);
-    expect(avgDown!.relatedActions.length).toBeGreaterThanOrEqual(1);
+    // Only the 2nd (lower-price) buy matches → exactly one occurrence
+    expect(avgDown!.occurrenceCount).toBe(1);
+    expect(avgDown!.relatedActions.length).toBe(1);
   });
 
   it("correctly sets occurrenceCount and relatedActions for multiple fomo triggers", async () => {
@@ -197,12 +198,17 @@ describe("recomputePatterns", () => {
       review: { thesisCorrect: false, score: 2 },
     });
 
-    await recomputePatterns();
+    const firstRun = await recomputePatterns();
     const secondRun = await recomputePatterns();
 
+    const firstFomo = firstRun.find((p) => p.key === "fomo_chasing");
     const fomo = secondRun.find((p) => p.key === "fomo_chasing");
+    expect(firstFomo).toBeDefined();
     expect(fomo).toBeDefined();
     expect(fomo!.occurrenceCount).toBe(1); // NOT 2
+    // `set` replaces the relation each run — relatedActions must not append
+    expect(firstFomo!.relatedActions.length).toBe(1);
+    expect(fomo!.relatedActions.length).toBe(1);
   });
 
   it("deletes patterns that no longer have occurrences", async () => {
@@ -262,6 +268,26 @@ describe("recomputePatterns", () => {
     const fomo = patterns.find((p) => p.key === "fomo_chasing");
     expect(fomo).toBeDefined();
     expect(fomo!.severity).toBe("MEDIUM");
+  });
+
+  it("computes severity HIGH via the cumulativeImpact >= 5 branch even with a single occurrence", async () => {
+    const asset = await createAsset("HIGHIMPACT");
+    // Single matching action → occurrenceCount = 1 (would otherwise be baseSeverity MEDIUM),
+    // but priceMovement "-20%" parses to impact 20 (>= 5) → HIGH via the OR branch.
+    await createActionWithReview({
+      assetId: asset.id,
+      actionType: "BUY",
+      strategyType: "SHORT_TERM_SENTIMENT",
+      emotionalState: "fomo",
+      review: { thesisCorrect: false, score: 2, priceMovement: "-20%" },
+    });
+
+    const patterns = await recomputePatterns();
+    const fomo = patterns.find((p) => p.key === "fomo_chasing");
+    expect(fomo).toBeDefined();
+    expect(fomo!.occurrenceCount).toBe(1);
+    expect(fomo!.cumulativeImpact).toBe(20);
+    expect(fomo!.severity).toBe("HIGH");
   });
 
   it("parses priceMovement for cumulativeImpact", async () => {

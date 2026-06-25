@@ -163,7 +163,7 @@ const overconfidenceAfterWins: PatternRule = {
   },
 };
 
-const revenueTrading: PatternRule = {
+const revengeTrading: PatternRule = {
   key: "revenge_trading",
   name: "Revenge Trading",
   description:
@@ -226,6 +226,6 @@ export const RULES: PatternRule[] = [
   averagingDownLosers,
   ignoringStopLoss,
   overconfidenceAfterWins,
-  revenueTrading,
+  revengeTrading,
   chasingMomentum,
 ];
