@@ -13,7 +13,7 @@ Supports A-shares, US equities, and Web3. Suitable for long-term value investing
 ## Learning Flywheel
 
 ```
-Record Action → Review → Extract Skill → (Pattern Detection, V1.5) → Decision Check → Better Action
+Record Action → Review → Extract Skill → Pattern Detection → Decision Check → Better Action
 ```
 
 Each cycle compounds your decision quality. The goal is to build a personalized reasoning system that remembers every lesson, mistake, and insight over decades.
@@ -69,8 +69,8 @@ npm test
 | **InvestmentReview**  | A post-mortem on an action: actual outcome, thesis correctness, what went right/wrong, behavioral mistakes, lesson, score (1–10). One-to-one with action.                                                                                                                        |
 | **InvestmentSkill**   | A reusable rule or pattern extracted from experience: name, market, strategy, trigger conditions, execution rule, risk warning, invalidation condition. Versioned — editing creates a new row with an incremented version and a `previousVersionId` pointer, preserving history. |
 | **DecisionCheck**     | A pre-trade rationality check: proposed inputs, traffic-light result (GREEN/YELLOW/RED), rationality score (1–10), risk flags, missing assumptions, suggested questions, recommendation from a fixed set.                                                                        |
-| **InvestmentJournal** | (V1.5) A dated journal entry: market view, macro/sector thoughts, mistakes and lessons this week, new ideas. Schema exists; UI arrives in V1.5.                                                                                                                                  |
-| **MistakePattern**    | (V1.5) A named behavioral pattern (e.g. FOMO chasing, ignoring stop-loss) with occurrence count, cumulative impact, and severity. Schema exists; pattern engine arrives in V1.5.                                                                                                 |
+| **InvestmentJournal** | A dated journal entry: market view, macro/sector thoughts, mistakes and lessons this week, new ideas. Supports AI-generated summaries via `summarizeJournal`.                                                                                                                    |
+| **MistakePattern**    | A named behavioral pattern (e.g. FOMO chasing, ignoring stop-loss) with occurrence count, cumulative impact, and severity. Detected automatically by the rule engine after each review; AI can also suggest novel patterns.                                                      |
 | **UserProfile**       | Singleton profile: display name, methodology notes, risk tolerance. A personal knowledge store — not yet fed into the AI prompt during decision checks (planned for V2).                                                                                                         |
 
 ---
@@ -112,6 +112,23 @@ The Investment Cockpit shows: today's behavioral focus (top recent mistake patte
 
 Full-text keyword search plus structured filters: market, strategy type, tags, review score range, min confidence, thesis correctness, and entity type (actions / skills). The interface is RAG-ready — keyword scoring today, vector/embedding backend ready to drop in later.
 
+### Journal (`/journal`)
+
+Write dated market journal entries: overall market view, macro/sector thoughts, mistakes and lessons from the week, and new investment ideas. The AI can generate a concise summary of each entry (requires `ANTHROPIC_API_KEY`; the offline fallback produces a brief rule-based summary).
+
+### Patterns (`/patterns`)
+
+View the mistake patterns the engine has detected across your reviews. Patterns are ranked by severity and occurrence count. After each review is saved, the engine automatically re-evaluates all six built-in rules (FOMO chasing, averaging down on losers, ignoring stop-loss, overconfidence, revenge trading, momentum chasing) and upserts the relevant pattern records. The cockpit's **Today's Focus** and **Top Mistakes** widgets draw from these records. The AI can also suggest novel patterns not covered by the built-in rules.
+
+### Export (`/export`)
+
+Download your entire investment knowledge base as Markdown. Two modes:
+
+- **Vault (.zip)** — one file per entity organised into folders, ready to drop into an Obsidian vault.
+- **Single document** — all data (or a specific entity type) concatenated into one portable `.md` file.
+
+Exports are generated fresh on each download from the local SQLite database. No data leaves your machine.
+
 ### Settings (`/settings`)
 
 Set your display name, risk tolerance, and methodology notes (your personal rulebook). These settings are a personal knowledge store — methodology notes are not yet fed into the AI prompt during decision checks (planned for V2).
@@ -130,11 +147,14 @@ lib/ai/          AIProvider abstraction
   └── FallbackProvider   (deterministic rule-based, no network)
 lib/search/      Keyword + filter search, RAG-ready interface
 lib/storage/     Repository functions per entity
-lib/prompts/     Prompt templates (record, review, extractSkill, decisionCheck)
-app/api/         REST route handlers (actions, reviews, skills, decision-checks, search, profile)
+lib/export/      markdown.ts — single-doc + Obsidian vault zip (jszip)
+lib/patterns/    Rule registry (6 built-in rules), recompute hook, AI suggestions
+lib/prompts/     Prompt templates (record, review, extractSkill, decisionCheck, journal, patterns)
+app/api/         REST route handlers (actions, reviews, skills, decision-checks, search, profile,
+                 journal, patterns, export)
 ```
 
-The AI abstraction is selected at startup by `getProvider()` in `lib/ai/index.ts`. All AI methods (`completeRecord`, `reviewAction`, `extractSkill`, `decisionCheck`) are implemented by both providers under the same interface, so the app is fully functional offline.
+The AI abstraction is selected at startup by `getProvider()` in `lib/ai/index.ts`. All AI methods (`completeRecord`, `reviewAction`, `extractSkill`, `decisionCheck`, `summarizeJournal`, `suggestPatterns`) are implemented by both providers under the same interface, so the app is fully functional offline.
 
 ---
 
@@ -147,14 +167,20 @@ app/
   reviews/[id]/             Review form (linked from action)
   skills/                   List, new, detail (with version history)
   decision-check/           Pre-trade rationality check form + report
+  journal/                  Journal list + new entry + detail (with AI summarize)
+  patterns/                 Mistake pattern list + recompute
+  export/                   Export page (vault zip + per-type single-doc links)
   search/                   Search UI
   settings/                 UserProfile settings
   components/               Shared UI (Card, Field, TrafficLight, Nav)
   api/                      REST handlers
 lib/
   ai/                       provider.ts, anthropic.ts, fallback.ts, index.ts
-  storage/                  prisma.ts + repositories (actions, reviews, skills, profile)
+  storage/                  prisma.ts + repositories (actions, reviews, skills, profile,
+                            journal, patterns)
   search/                   index.ts (keyword/filter search)
+  export/                   markdown.ts (single-doc + Obsidian vault zip)
+  patterns/                 rules.ts (rule registry + recompute hook)
   prompts/                  Prompt builders
   types.ts                  Shared enums, Zod schemas, DTOs
   dashboard.ts              Dashboard data aggregation
@@ -174,13 +200,13 @@ tests/
 
 ## Roadmap
 
-### V1 (this build — complete)
+### V1 ✓ (complete)
 
-Record Action, Review Action, Extract Skill with versioning, Decision Check with traffic-light, Cockpit Dashboard, Search with RAG-ready interface, Settings/UserProfile. Offline fallback provider. ~103 tests passing.
+Record Action, Review Action, Extract Skill with versioning, Decision Check with traffic-light, Cockpit Dashboard, Search with RAG-ready interface, Settings/UserProfile. Offline fallback provider. ~103 tests.
 
-### V1.5 (next)
+### V1.5 ✓ (complete)
 
-Investment Journal (market/macro notes, weekly lessons), Mistake Pattern Engine (deterministic rule-based detection: FOMO chasing, averaging down losers, ignoring stop-loss, overconfidence, revenge trading, momentum chasing), Markdown export (Obsidian-compatible vault bundle). Schema tables for Journal and MistakePattern already exist; dashboard shows empty-state placeholders.
+Investment Journal (market/macro notes, weekly lessons, AI-generated summary), Mistake Pattern Engine (six built-in rules: FOMO chasing, averaging down on losers, ignoring stop-loss, overconfidence, revenge trading, momentum chasing; auto-detection after each review; AI-suggested novel patterns; cockpit Today's Focus + Top Mistakes wired to live data), Markdown/Obsidian export (single-document per type + full vault `.zip` via `jszip`), Export UI at `/export`. ~182 tests.
 
 ### V2
 

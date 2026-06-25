@@ -10,6 +10,7 @@ const links = [
   { href: "/decision-check", label: "Decision Check" },
   { href: "/patterns", label: "Patterns" },
   { href: "/search", label: "Search" },
+  { href: "/export", label: "Export" },
   { href: "/settings", label: "Settings" },
 ];
 
