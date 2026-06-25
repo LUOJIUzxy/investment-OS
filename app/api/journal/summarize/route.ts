@@ -7,8 +7,13 @@ export async function POST(req: Request) {
   if (!body.ok) {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 });
   }
-  const result = await getProvider().summarizeJournal(
-    body.data as JournalForAI,
-  );
+  const raw = body.data;
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return Response.json(
+      { error: "Body must be a JSON object" },
+      { status: 400 },
+    );
+  }
+  const result = await getProvider().summarizeJournal(raw as JournalForAI);
   return Response.json(result);
 }

@@ -33,7 +33,13 @@ function formatDate(iso: string) {
   });
 }
 
-function Field({ label, value }: { label: string; value?: string | null }) {
+function DisplayField({
+  label,
+  value,
+}: {
+  label: string;
+  value?: string | null;
+}) {
   if (!value) return null;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
@@ -231,9 +237,15 @@ export default function JournalDetailPage() {
                   gap: "1.25rem",
                 }}
               >
-                <Field label="Market View" value={journal.marketView} />
-                <Field label="Macro Thoughts" value={journal.macroThoughts} />
-                <Field label="Sector Thoughts" value={journal.sectorThoughts} />
+                <DisplayField label="Market View" value={journal.marketView} />
+                <DisplayField
+                  label="Macro Thoughts"
+                  value={journal.macroThoughts}
+                />
+                <DisplayField
+                  label="Sector Thoughts"
+                  value={journal.sectorThoughts}
+                />
               </div>
             </Card>
           )}
@@ -249,15 +261,15 @@ export default function JournalDetailPage() {
                   gap: "1.25rem",
                 }}
               >
-                <Field
+                <DisplayField
                   label="Mistakes This Week"
                   value={journal.mistakesThisWeek}
                 />
-                <Field
+                <DisplayField
                   label="Lessons This Week"
                   value={journal.lessonsThisWeek}
                 />
-                <Field label="New Ideas" value={journal.newIdeas} />
+                <DisplayField label="New Ideas" value={journal.newIdeas} />
               </div>
             </Card>
           )}

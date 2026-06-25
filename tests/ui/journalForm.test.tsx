@@ -69,6 +69,7 @@ describe("JournalNewPage — journal form", () => {
     await waitFor(() => {
       expect(screen.getByText("Risk management")).toBeInTheDocument();
       expect(screen.getByText("Momentum plays")).toBeInTheDocument();
+      expect(screen.getByText("Trend following")).toBeInTheDocument();
     });
   });
 });

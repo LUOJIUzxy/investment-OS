@@ -38,23 +38,34 @@ export async function GET(req: Request) {
 
   if (mode === "vault") {
     // Vault mode intentionally ignores `type` — it always exports the full vault.
-    const bytes = await buildVaultZip();
-    return new Response(Buffer.from(bytes), {
-      headers: {
-        "Content-Type": "application/zip",
-        "Content-Disposition": 'attachment; filename="investment-os-vault.zip"',
-      },
-    });
+    try {
+      const bytes = await buildVaultZip();
+      return new Response(Buffer.from(bytes), {
+        headers: {
+          "Content-Type": "application/zip",
+          "Content-Disposition":
+            'attachment; filename="investment-os-vault.zip"',
+        },
+      });
+    } catch (err) {
+      console.error("[export] buildVaultZip failed:", err);
+      return Response.json({ error: "Export failed" }, { status: 500 });
+    }
   }
 
   // Default: single document
-  const scopedType =
-    typeParam === "all" ? undefined : (typeParam as ExportType);
-  const md = await buildSingleDocument(scopedType);
-  return new Response(md, {
-    headers: {
-      "Content-Type": "text/markdown; charset=utf-8",
-      "Content-Disposition": 'attachment; filename="investment-os.md"',
-    },
-  });
+  try {
+    const scopedType =
+      typeParam === "all" ? undefined : (typeParam as ExportType);
+    const md = await buildSingleDocument(scopedType);
+    return new Response(md, {
+      headers: {
+        "Content-Type": "text/markdown; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="investment-os.md"',
+      },
+    });
+  } catch (err) {
+    console.error("[export] buildSingleDocument failed:", err);
+    return Response.json({ error: "Export failed" }, { status: 500 });
+  }
 }

@@ -22,13 +22,18 @@ export async function GET(_req: Request) {
  * ranked list.
  */
 export async function POST(_req: Request) {
-  await recomputePatterns({ withAi: true });
+  try {
+    await recomputePatterns({ withAi: true });
 
-  const patterns = await prisma.mistakePattern.findMany({
-    orderBy: [{ occurrenceCount: "desc" }, { cumulativeImpact: "desc" }],
-    include: {
-      relatedActions: { select: { id: true, assetId: true } },
-    },
-  });
-  return Response.json(patterns);
+    const patterns = await prisma.mistakePattern.findMany({
+      orderBy: [{ occurrenceCount: "desc" }, { cumulativeImpact: "desc" }],
+      include: {
+        relatedActions: { select: { id: true, assetId: true } },
+      },
+    });
+    return Response.json(patterns);
+  } catch (err) {
+    console.error("[patterns] recomputePatterns failed:", err);
+    return Response.json({ error: "Recompute failed" }, { status: 500 });
+  }
 }

@@ -216,15 +216,16 @@ describe("PATCH /api/journal/[id]", () => {
       makeRequest("/api/journal", "POST", baseJournal),
     );
     const created = await createRes.json();
+    const expectedIso = "2026-06-25T00:00:00.000Z";
     const req = makeRequest(`/api/journal/${created.id}`, "PATCH", {
-      date: "2026-06-25T00:00:00.000Z",
+      date: expectedIso,
     });
     const res = await journalByIdPATCH(req, {
       params: Promise.resolve({ id: created.id }),
     });
     expect(res.status).toBe(200);
     const data = await res.json();
-    expect(data.date).toBeTruthy();
+    expect(new Date(data.date).getTime()).toBe(new Date(expectedIso).getTime());
   });
 });
 
@@ -254,5 +255,13 @@ describe("POST /api/journal/summarize", () => {
     expect(res.status).toBe(400);
     const data = await res.json();
     expect(data.error).toBe("Invalid JSON body");
+  });
+
+  it("returns 400 (not 500) when body is literal null", async () => {
+    const req = makeRawRequest("/api/journal/summarize", "POST", "null");
+    const res = await journalSummarizePOST(req);
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.error).toBeTruthy();
   });
 });

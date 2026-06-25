@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("next/navigation", () => ({
@@ -111,7 +111,7 @@ describe("PatternsPage", () => {
   });
 
   it("shows loading state while fetching", async () => {
-    let resolve: (v: unknown) => void;
+    let resolve!: (v: unknown) => void;
     const pendingFetch = new Promise((res) => {
       resolve = res;
     });
@@ -123,10 +123,16 @@ describe("PatternsPage", () => {
 
     expect(screen.getByText(/loading/i)).toBeInTheDocument();
 
-    // Resolve so test doesn't leak
-    resolve!({
-      ok: true,
-      json: async () => [],
+    // Resolve within act so no state update leaks after the test exits
+    await act(async () => {
+      resolve({
+        ok: true,
+        json: async () => [],
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
     });
   });
 
@@ -184,7 +190,7 @@ describe("PatternsPage", () => {
 
     // After recompute, occurrence count updated
     await waitFor(() => {
-      expect(screen.getByText(/6/)).toBeInTheDocument();
+      expect(screen.getByText("6")).toBeInTheDocument();
     });
   });
 });

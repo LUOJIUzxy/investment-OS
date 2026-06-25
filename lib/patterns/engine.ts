@@ -187,7 +187,6 @@ export async function recomputePatterns(opts?: {
             thesisCorrect: a.review?.thesisCorrect ?? null,
             whatWentWrong: a.review?.whatWentWrong ?? null,
             behavioralMistakes: a.review?.behavioralMistakes ?? null,
-            priceMovement: a.review?.priceMovement ?? null,
             lesson: a.review?.lesson ?? null,
           },
         }));

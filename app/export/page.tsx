@@ -93,9 +93,10 @@ export default function ExportPage() {
                 alignItems: "center",
                 justifyContent: "space-between",
                 padding: "0.625rem 0.875rem",
-                background: "rgba(255,255,255,0.04)",
+                background: "color-mix(in srgb, var(--text) 4%, transparent)",
                 borderRadius: 6,
-                border: "1px solid rgba(255,255,255,0.07)",
+                border:
+                  "1px solid color-mix(in srgb, var(--text) 7%, transparent)",
               }}
             >
               <span

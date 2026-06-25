@@ -46,15 +46,25 @@ function anyTextMatches(
 }
 
 /**
- * Parses a leading numeric value from a priceMovement string.
- * "-15%" → 15, "+5.5%" → 5.5, "20" → 20, "-$500" → 500
- * Returns 1 if no number found (fixed weight).
+ * Parses an impact magnitude from a priceMovement string.
+ * Prefers a percentage value ("-15%" → 15, "+5.5%" → 5.5), else falls back to
+ * the first number found ("Q3 2026" would give 3 with the old regex; now the
+ * percentage-first approach avoids that). Returns the absolute value.
+ * Returns 1 if no number is found (fixed weight).
  */
 export function parseImpact(priceMovement: string | null | undefined): number {
   if (!priceMovement) return 1;
-  const match = priceMovement.match(/[\-+]?\s*(\d+(?:\.\d+)?)/);
-  if (!match) return 1;
-  return parseFloat(match[1]);
+  // 1. Prefer a percent value (e.g. "-15%", "+5.5%", "20%")
+  const pctMatch = priceMovement.match(/-?\d+(?:\.\d+)?\s*%/);
+  if (pctMatch) {
+    return Math.abs(parseFloat(pctMatch[0]));
+  }
+  // 2. Fall back to the first signed/unsigned number
+  const numMatch = priceMovement.match(/-?\d+(?:\.\d+)?/);
+  if (numMatch) {
+    return Math.abs(parseFloat(numMatch[0]));
+  }
+  return 1;
 }
 
 function isLosingReview(review: InvestmentReview): boolean {
