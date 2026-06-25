@@ -13,6 +13,8 @@ describe("FallbackProvider.summarizeJournal", () => {
     } as any);
     expect(Array.isArray(r.themes)).toBe(true);
     expect(r.themes.length).toBeGreaterThan(0);
+    // A theme must be derived from the actual marketView input, not hardcoded.
+    expect(r.themes.some((t) => /AI valuations/i.test(t))).toBe(true);
     expect(Array.isArray(r.linkedSkillSuggestions)).toBe(true);
   });
 
@@ -24,7 +26,7 @@ describe("FallbackProvider.summarizeJournal", () => {
   it("returns linkedSkillSuggestions derived from mistakes and lessons", async () => {
     const r = await ai.summarizeJournal({
       title: "Week 30",
-      mistakesThisWeek: "sold too early on NVDA",
+      mistakesThisWeek: "chased the uranium breakout late",
       lessonsThisWeek: "hold through earnings if thesis intact",
     });
     expect(r.linkedSkillSuggestions.length).toBeGreaterThan(0);
@@ -32,6 +34,8 @@ describe("FallbackProvider.summarizeJournal", () => {
     const joined = r.linkedSkillSuggestions.join(" ").toLowerCase();
     expect(joined).not.toContain("buy");
     expect(joined).not.toContain("sell");
+    // A suggestion must carry a distinctive fragment of the actual input through.
+    expect(joined).toContain("uranium breakout");
   });
 
   it("caps themes at 5 when many fields are populated", async () => {
