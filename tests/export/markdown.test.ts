@@ -123,6 +123,22 @@ describe("actionToMarkdown", () => {
     expect(md).toContain("Strong EV market position");
   });
 
+  it("terminates frontmatter on its own line (no '---# Title' gluing)", async () => {
+    const action = await seedAction();
+    const md = actionToMarkdown(action as any);
+    // The closing fence must never be glued to the title.
+    expect(md).not.toMatch(/---#/);
+    const lines = md.split("\n");
+    // Exactly two fence lines, each a bare "---".
+    const fenceIdxs = lines
+      .map((l, i) => (l === "---" ? i : -1))
+      .filter((i) => i >= 0);
+    expect(fenceIdxs.length).toBe(2);
+    // The H1 title appears strictly after the closing fence line.
+    const titleIdx = lines.findIndex((l) => l.startsWith("# "));
+    expect(titleIdx).toBeGreaterThan(fenceIdxs[1]);
+  });
+
   it("omits empty/null optional fields gracefully", async () => {
     const minimalAction = await createAction({
       assetName: "BTC",

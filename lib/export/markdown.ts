@@ -150,6 +150,14 @@ function section(heading: string, content: string | null | undefined): string {
 }
 
 /**
+ * Assemble a document: the frontmatter block, a blank line so the closing
+ * `---` stays on its own line (valid YAML), then the title and sections.
+ */
+function assemble(fm: string, title: string, ...sections: string[]): string {
+  return (fm + "\n\n" + [title, ...sections].join("")).trimEnd() + "\n";
+}
+
+/**
  * Convert a string to a filesystem-safe slug.
  * e.g. "Week 3 — 2026" → "week-3-2026"
  */
@@ -200,18 +208,13 @@ export function actionToMarkdown(a: ActionLike): string {
 
   const title = `# ${a.asset.name} — ${a.actionType} (${a.time.toISOString().slice(0, 10)})`;
 
-  return (
-    [
-      fm,
-      "",
-      title,
-      section("Reason", a.reason),
-      section("Market Context", a.marketContext),
-      section("Expected Outcome", a.expectedOutcome),
-      section("Notes", a.notes),
-    ]
-      .join("")
-      .trimEnd() + "\n"
+  return assemble(
+    fm,
+    title,
+    section("Reason", a.reason),
+    section("Market Context", a.marketContext),
+    section("Expected Outcome", a.expectedOutcome),
+    section("Notes", a.notes),
   );
 }
 
@@ -231,20 +234,15 @@ export function reviewToMarkdown(r: ReviewLike, action: ActionLike): string {
 
   const title = `# Review — ${action.asset.name} ${action.actionType} (${action.time.toISOString().slice(0, 10)})`;
 
-  return (
-    [
-      fm,
-      "",
-      title,
-      section("What Went Right", r.whatWentRight),
-      section("What Went Wrong", r.whatWentWrong),
-      section("Behavioral Mistakes", r.behavioralMistakes),
-      section("External Factors", r.externalFactors),
-      section("Could Be Better", r.couldBeBetter),
-      section("Lesson", r.lesson),
-    ]
-      .join("")
-      .trimEnd() + "\n"
+  return assemble(
+    fm,
+    title,
+    section("What Went Right", r.whatWentRight),
+    section("What Went Wrong", r.whatWentWrong),
+    section("Behavioral Mistakes", r.behavioralMistakes),
+    section("External Factors", r.externalFactors),
+    section("Could Be Better", r.couldBeBetter),
+    section("Lesson", r.lesson),
   );
 }
 
@@ -264,22 +262,17 @@ export function skillToMarkdown(s: SkillLike): string {
 
   const title = `# ${s.name}`;
 
-  return (
-    [
-      fm,
-      "",
-      title,
-      section("Scenario", s.scenario),
-      section("Trigger Conditions", s.triggerConditions),
-      section("Execution Rule", s.executionRule),
-      section("Risk Warning", s.riskWarning),
-      section("Positive Example", s.positiveExample),
-      section("Negative Example", s.negativeExample),
-      section("Invalidation Condition", s.invalidationCondition),
-      section("Evolution Notes", s.evolutionNotes),
-    ]
-      .join("")
-      .trimEnd() + "\n"
+  return assemble(
+    fm,
+    title,
+    section("Scenario", s.scenario),
+    section("Trigger Conditions", s.triggerConditions),
+    section("Execution Rule", s.executionRule),
+    section("Risk Warning", s.riskWarning),
+    section("Positive Example", s.positiveExample),
+    section("Negative Example", s.negativeExample),
+    section("Invalidation Condition", s.invalidationCondition),
+    section("Evolution Notes", s.evolutionNotes),
   );
 }
 
@@ -296,20 +289,15 @@ export function journalToMarkdown(j: JournalLike): string {
 
   const title = `# ${j.title}`;
 
-  return (
-    [
-      fm,
-      "",
-      title,
-      section("Market View", j.marketView),
-      section("Macro Thoughts", j.macroThoughts),
-      section("Sector Thoughts", j.sectorThoughts),
-      section("Mistakes This Week", j.mistakesThisWeek),
-      section("Lessons This Week", j.lessonsThisWeek),
-      section("New Ideas", j.newIdeas),
-    ]
-      .join("")
-      .trimEnd() + "\n"
+  return assemble(
+    fm,
+    title,
+    section("Market View", j.marketView),
+    section("Macro Thoughts", j.macroThoughts),
+    section("Sector Thoughts", j.sectorThoughts),
+    section("Mistakes This Week", j.mistakesThisWeek),
+    section("Lessons This Week", j.lessonsThisWeek),
+    section("New Ideas", j.newIdeas),
   );
 }
 
@@ -329,10 +317,7 @@ export function patternToMarkdown(p: PatternLike): string {
 
   const title = `# ${p.name}`;
 
-  return (
-    [fm, "", title, section("Description", p.description)].join("").trimEnd() +
-    "\n"
-  );
+  return assemble(fm, title, section("Description", p.description));
 }
 
 // ── buildSingleDocument ───────────────────────────────────────────────────────

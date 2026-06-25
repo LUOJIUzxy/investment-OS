@@ -61,10 +61,10 @@ export default function JournalNewPage() {
     setSummarizeResult(null);
     setSummarizeError("");
     try {
-      const result = await postJSON<SummarizeResult>(
-        "/api/journal/summarize",
-        buildTextFields(),
-      );
+      const result = await postJSON<SummarizeResult>("/api/journal/summarize", {
+        ...(title.trim() ? { title: title.trim() } : {}),
+        ...buildTextFields(),
+      });
       setSummarizeResult(result);
     } catch (err: unknown) {
       setSummarizeError(

@@ -32,13 +32,12 @@ function severityToLight(severity: string): TrafficLightValue {
   return "GREEN";
 }
 
+// cumulativeImpact is a unitless severity magnitude (summed from parsed
+// price-movement magnitudes), not a currency. Render it as a plain number.
 function formatImpact(n: number): string {
   const abs = Math.abs(n);
-  const sign = n < 0 ? "-" : n > 0 ? "+" : "";
-  if (abs >= 1000) {
-    return `${sign}$${(abs / 1000).toFixed(1)}k`;
-  }
-  return `${sign}$${abs.toFixed(0)}`;
+  if (abs >= 1000) return `${(abs / 1000).toFixed(1)}k`;
+  return abs.toFixed(abs < 10 && abs % 1 !== 0 ? 1 : 0);
 }
 
 function formatDate(iso?: string | null): string {
