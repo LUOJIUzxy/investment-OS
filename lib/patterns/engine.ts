@@ -2,6 +2,7 @@ import type { MistakePattern } from "@prisma/client";
 import { prisma } from "@/lib/storage/prisma";
 import { RULES, type ActionWithReviewAndAsset } from "./rules";
 import type { RuleContext } from "./rules";
+import { getProvider } from "@/lib/ai";
 
 // ── Exported row type (includes relatedActions for Task 6/7) ──────────────────
 
@@ -23,16 +24,22 @@ function computeSeverity(
 
 // ── Core recompute ────────────────────────────────────────────────────────────
 
+// Seeded rule keys — AI suggestions must not collide with these
+const SEEDED_KEYS = new Set(RULES.map((r) => r.key));
+
 /**
- * Full, deterministic recompute of all MistakePattern rows.
+ * Full recompute of all MistakePattern rows.
  *
- * 1. Load every action that has a review, sorted by time asc.
- * 2. For each action, build a RuleContext (priorActions = earlier same-asset actions).
- * 3. Run every rule; aggregate per key.
- * 4. Upsert live patterns; delete patterns with 0 occurrences.
- * 5. Return the upserted rows (idempotent — re-running gives identical state).
+ * opts.withAi (default false): when true and a provider key is available,
+ * calls suggestPatterns() after the deterministic rule pass and upserts
+ * any novel AI-suggested patterns (keys prefixed with "ai_", deduped,
+ * never overwrite seeded keys).
+ *
+ * Deterministic path (withAi:false) is UNCHANGED from Task 5.
  */
-export async function recomputePatterns(): Promise<MistakePatternRow[]> {
+export async function recomputePatterns(opts?: {
+  withAi?: boolean;
+}): Promise<MistakePatternRow[]> {
   // Load all reviewed actions sorted ascending by time so we can build priorActions correctly
   const actions = (await prisma.investmentAction.findMany({
     where: { review: { isNot: null } },
@@ -147,6 +154,102 @@ export async function recomputePatterns(): Promise<MistakePatternRow[]> {
     });
 
     results.push(row as MistakePatternRow);
+  }
+
+  // ── AI suggestions (optional, additive) ────────────────────────────────────
+  if (opts?.withAi && process.env.ANTHROPIC_API_KEY) {
+    try {
+      // Build cases from losing/failed reviewed actions
+      const losingCases = actions
+        .filter((a) => {
+          const r = a.review;
+          return (
+            r &&
+            (r.thesisCorrect === false ||
+              (r.score !== null && r.score !== undefined && r.score <= 4))
+          );
+        })
+        .map((a) => ({
+          action: {
+            id: a.id,
+            assetName: a.asset?.name ?? null,
+            market: a.market,
+            actionType: a.actionType,
+            strategyType: a.strategyType,
+            emotionalState: a.emotionalState,
+            reason: a.reason,
+            marketContext: a.marketContext,
+            confidence: a.confidence,
+            stopLoss: a.stopLoss,
+          },
+          review: {
+            score: a.review?.score ?? null,
+            thesisCorrect: a.review?.thesisCorrect ?? null,
+            whatWentWrong: a.review?.whatWentWrong ?? null,
+            behavioralMistakes: a.review?.behavioralMistakes ?? null,
+            priceMovement: a.review?.priceMovement ?? null,
+            lesson: a.review?.lesson ?? null,
+          },
+        }));
+
+      if (losingCases.length > 0) {
+        const provider = getProvider();
+        const suggestions = await provider.suggestPatterns(losingCases);
+
+        // Dedup by key; prefix with "ai_"; skip seeded keys
+        const seenAiKeys = new Set<string>();
+        for (const suggestion of suggestions) {
+          const rawKey = suggestion.key;
+          const aiKey = rawKey.startsWith("ai_") ? rawKey : `ai_${rawKey}`;
+
+          // Skip if collides with seeded key or already processed
+          if (SEEDED_KEYS.has(rawKey) || SEEDED_KEYS.has(aiKey)) continue;
+          if (seenAiKeys.has(aiKey)) continue;
+          seenAiKeys.add(aiKey);
+
+          // Validate relatedActionIds exist in our action set
+          const actionIds = new Set(actions.map((a) => a.id));
+          const validRelatedIds = suggestion.relatedActionIds.filter((id) =>
+            actionIds.has(id),
+          );
+
+          const row = await prisma.mistakePattern.upsert({
+            where: { key: aiKey },
+            create: {
+              key: aiKey,
+              name: suggestion.name,
+              description: suggestion.description,
+              severity: suggestion.severity,
+              occurrenceCount: validRelatedIds.length || 1,
+              cumulativeImpact: validRelatedIds.length || 1,
+              lastSeen: new Date(),
+              relatedActions: {
+                connect: validRelatedIds.map((id) => ({ id })),
+              },
+            },
+            update: {
+              name: suggestion.name,
+              description: suggestion.description,
+              severity: suggestion.severity,
+              occurrenceCount: validRelatedIds.length || 1,
+              cumulativeImpact: validRelatedIds.length || 1,
+              lastSeen: new Date(),
+              relatedActions: {
+                set: validRelatedIds.map((id) => ({ id })),
+              },
+            },
+            include: {
+              relatedActions: { select: { id: true, assetId: true } },
+            },
+          });
+
+          results.push(row as MistakePatternRow);
+        }
+      }
+    } catch (err) {
+      console.error("[recomputePatterns] AI suggestion step failed:", err);
+      // AI failure must not break the deterministic results
+    }
   }
 
   return results;

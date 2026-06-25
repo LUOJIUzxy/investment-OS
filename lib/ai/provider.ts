@@ -74,6 +74,33 @@ export interface JournalForAI {
 }
 
 // ---------------------------------------------------------------------------
+// ReviewForAI — minimal review fields passed to AI for pattern suggestions
+// ---------------------------------------------------------------------------
+
+export interface ReviewForAI {
+  score?: number | null;
+  thesisCorrect?: boolean | null;
+  whatWentWrong?: string | null;
+  behavioralMistakes?: string | null;
+  priceMovement?: string | null;
+  lesson?: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// PatternSuggestionsSchema — Zod validation for suggestPatterns output
+// ---------------------------------------------------------------------------
+
+export const PatternSuggestionsSchema = z.array(
+  z.object({
+    key: z.string().regex(/^[a-z0-9_]+$/, "key must be slug-cased"),
+    name: z.string(),
+    description: z.string(),
+    severity: z.enum(["LOW", "MEDIUM", "HIGH"]),
+    relatedActionIds: z.array(z.string()),
+  }),
+);
+
+// ---------------------------------------------------------------------------
 // JournalSummarySchema — Zod validation for summarizeJournal output
 // ---------------------------------------------------------------------------
 
@@ -131,4 +158,16 @@ export interface AIProvider {
   summarizeJournal(
     entry: JournalForAI,
   ): Promise<{ themes: string[]; linkedSkillSuggestions: string[] }>;
+
+  suggestPatterns(
+    cases: { action: ActionForAI; review: ReviewForAI }[],
+  ): Promise<
+    {
+      key: string;
+      name: string;
+      description: string;
+      severity: "LOW" | "MEDIUM" | "HIGH";
+      relatedActionIds: string[];
+    }[]
+  >;
 }

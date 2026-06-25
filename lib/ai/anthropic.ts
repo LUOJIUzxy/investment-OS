@@ -13,13 +13,16 @@ import { buildReviewPrompt } from "@/lib/prompts/review";
 import { buildExtractSkillPrompt } from "@/lib/prompts/extractSkill";
 import { buildDecisionCheckPrompt } from "@/lib/prompts/decisionCheck";
 import { buildJournalPrompt } from "@/lib/prompts/journal";
+import { buildPatternsPrompt } from "@/lib/prompts/patterns";
 import {
   ReportSchema,
   JournalSummarySchema,
+  PatternSuggestionsSchema,
   type AIProvider,
   type ActionForAI,
   type DecisionContext,
   type JournalForAI,
+  type ReviewForAI,
 } from "./provider";
 import { FallbackProvider } from "./fallback";
 import { z } from "zod";
@@ -178,6 +181,38 @@ export class AnthropicProvider implements AIProvider {
       return report;
     } catch {
       return this.fallback.decisionCheck(input, context);
+    }
+  }
+
+  async suggestPatterns(
+    cases: { action: ActionForAI; review: ReviewForAI }[],
+  ): Promise<
+    {
+      key: string;
+      name: string;
+      description: string;
+      severity: "LOW" | "MEDIUM" | "HIGH";
+      relatedActionIds: string[];
+    }[]
+  > {
+    try {
+      const text = await callClaude(buildPatternsPrompt(cases));
+      // parseJson handles objects; for arrays try direct parse paths
+      const raw = (() => {
+        try {
+          return JSON.parse(text.trim());
+        } catch {
+          // strip fences
+          const stripped = text
+            .replace(/^[\s\S]*?```(?:json)?\s*/m, "")
+            .replace(/```[\s\S]*$/m, "")
+            .trim();
+          return JSON.parse(stripped);
+        }
+      })();
+      return PatternSuggestionsSchema.parse(raw);
+    } catch {
+      return this.fallback.suggestPatterns(cases);
     }
   }
 

@@ -10,6 +10,7 @@ import type {
   ActionForAI,
   DecisionContext,
   JournalForAI,
+  ReviewForAI,
 } from "./provider";
 
 /**
@@ -307,6 +308,23 @@ export class FallbackProvider implements AIProvider {
       trafficLight,
       recommendation,
     };
+  }
+
+  // -------------------------------------------------------------------------
+  // suggestPatterns — deterministic fallback returns empty array (no AI)
+  // -------------------------------------------------------------------------
+  async suggestPatterns(
+    _cases: { action: ActionForAI; review: ReviewForAI }[],
+  ): Promise<
+    {
+      key: string;
+      name: string;
+      description: string;
+      severity: "LOW" | "MEDIUM" | "HIGH";
+      relatedActionIds: string[];
+    }[]
+  > {
+    return [];
   }
 
   // -------------------------------------------------------------------------
