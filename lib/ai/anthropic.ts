@@ -14,10 +14,12 @@ import { buildExtractSkillPrompt } from "@/lib/prompts/extractSkill";
 import { buildDecisionCheckPrompt } from "@/lib/prompts/decisionCheck";
 import { buildJournalPrompt } from "@/lib/prompts/journal";
 import { buildPatternsPrompt } from "@/lib/prompts/patterns";
+import { buildDistillPrompt } from "@/lib/prompts/distill";
 import {
   ReportSchema,
   JournalSummarySchema,
   PatternSuggestionsSchema,
+  DistillResultSchema,
   type AIProvider,
   type ActionForAI,
   type DecisionContext,
@@ -231,13 +233,18 @@ export class AnthropicProvider implements AIProvider {
     }
   }
 
-  // Story 3.2 implements the Claude path (buildDistillPrompt + DistillResultSchema
-  // validation, delegating to the fallback on error). For now, delegate so the
-  // interface is satisfied and offline behavior is identical.
   async distillConversation(
     conversation: ConversationForAI,
     existingContext: DistillContext,
   ): Promise<KnowledgeDistillationResult> {
-    return this.fallback.distillConversation(conversation, existingContext);
+    try {
+      const text = await callClaude(
+        buildDistillPrompt(conversation, existingContext),
+      );
+      const parsed = parseJson(text);
+      return DistillResultSchema.parse(parsed) as KnowledgeDistillationResult;
+    } catch {
+      return this.fallback.distillConversation(conversation, existingContext);
+    }
   }
 }
