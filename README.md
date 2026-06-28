@@ -90,7 +90,7 @@ Talk freely with the investment coach about reflections, mistakes, mental models
 
 ### Knowledge Distillation _(V1.1)_
 
-On a conversation, click **Distill Knowledge**. The agent analyzes the thread (over a bounded recent-message window) and returns **candidates grouped by type** — Insights, Skills, Journal entries, Mistake patterns, plus Action/Review candidates and suggested links/updates. Nothing is auto-saved: you **accept, edit, or discard** each candidate. Accepted content candidates are saved and **linked back to the source conversation**; Action/Review candidates open the existing forms pre-filled. Distillation has a deterministic offline fallback (conservative heuristic extraction), so it works with no API key.
+On a conversation, click **Distill Knowledge**. The agent analyzes the thread (over a bounded recent-message window) and returns **candidates grouped by type** — Insights, Skills, Journal entries, Mistake patterns, plus Action/Review candidates and suggested links/updates. Nothing is auto-saved: you **accept, edit, or discard** each candidate. Accepted **Insights record a backlink** to the source conversation (`relatedConversationIds`); Skills and Journals are saved without a conversation backlink in V1.1 (the `InvestmentInsight` entity is the one that carries provenance — extending it to other types is on the roadmap). Action/Review candidates open the existing forms pre-filled. Distillation has a deterministic offline fallback (conservative heuristic extraction), so it works with no API key.
 
 ### Insights (`/insights`) _(V1.1)_
 
@@ -229,7 +229,7 @@ Investment Journal (market/macro notes, weekly lessons, AI-generated summary), M
 
 ### V1.1 ✓ (complete) — conversation-first
 
-**Discuss with Agent** (`/discuss`): thread-based, persisted chat with the coach (chat requires `ANTHROPIC_API_KEY`). **Knowledge Distillation**: `distillConversation` turns a thread into reviewable candidates (Insights / Skills / Journals / Mistake patterns / Actions / Reviews) you accept, edit, or discard — content candidates save and link back to the conversation; Action/Review candidates open pre-filled forms; deterministic offline fallback. New **InvestmentInsight** entity + `/insights` views. Cockpit reprioritized around Discuss + Latest Insights. ~238 tests.
+**Discuss with Agent** (`/discuss`): thread-based, persisted chat with the coach (chat requires `ANTHROPIC_API_KEY`). **Knowledge Distillation**: `distillConversation` turns a thread into reviewable candidates (Insights / Skills / Journals / Mistake patterns / Actions / Reviews) you accept, edit, or discard — accepted Insights record a conversation backlink (`relatedConversationIds`; other content types are saved without one in V1.1); Action/Review candidates open pre-filled forms; deterministic offline fallback. New **InvestmentInsight** entity + `/insights` views. Cockpit reprioritized around Discuss + Latest Insights. ~238 tests.
 
 ### V1.2 (next)
 

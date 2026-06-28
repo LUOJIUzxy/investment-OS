@@ -65,5 +65,9 @@ export async function GET(
   ctx: { params: Promise<{ id: string }> },
 ) {
   const { id } = await ctx.params;
+  // 404 on an unknown conversation (consistent with the other by-id routes;
+  // lets the UI distinguish "no messages" from "bad id").
+  const convo = await getConversation(id);
+  if (!convo) return Response.json({ error: "Not found" }, { status: 404 });
   return Response.json(await listMessages(id));
 }
