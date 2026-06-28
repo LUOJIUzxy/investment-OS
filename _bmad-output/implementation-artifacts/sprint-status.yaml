@@ -41,9 +41,9 @@ development_status:
   2-3-discuss-chat-ui: done
   epic-2-retrospective: optional
 
-  # --- Epic 3: Knowledge distillation (PENDING) ---
-  epic-3: backlog
-  3-1-distillation-result-contract-and-fallback: backlog
+  # --- Epic 3: Knowledge distillation (IN PROGRESS) ---
+  epic-3: in-progress
+  3-1-distillation-result-contract-and-fallback: ready-for-dev
   3-2-anthropic-distillconversation: backlog
   3-3-distillation-retrieval-and-window: backlog
   3-4-distill-api: backlog
