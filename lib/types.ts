@@ -129,3 +129,54 @@ export const JournalInput = z.object({
   tags: z.array(z.string()).optional(),
 });
 export type JournalInputT = z.infer<typeof JournalInput>;
+
+// --- V1.1: Conversations & Insights ---
+
+export const MESSAGE_ROLES = ["USER", "ASSISTANT", "SYSTEM"] as const;
+export const INSIGHT_SOURCES = [
+  "CONVERSATION",
+  "TRADE_REVIEW",
+  "JOURNAL",
+  "READING",
+  "MARKET_OBSERVATION",
+  "MANUAL",
+] as const;
+export const INSIGHT_STATUSES = [
+  "DRAFT",
+  "GROWING",
+  "CONFIRMED",
+  "DEPRECATED",
+] as const;
+
+export type MessageRole = (typeof MESSAGE_ROLES)[number];
+export type InsightSource = (typeof INSIGHT_SOURCES)[number];
+export type InsightStatus = (typeof INSIGHT_STATUSES)[number];
+
+export const ConversationInput = z.object({
+  title: z.string().optional(),
+  summary: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+});
+export type ConversationInputT = z.infer<typeof ConversationInput>;
+
+export const MessageInput = z.object({
+  role: z.enum(MESSAGE_ROLES),
+  content: z.string().min(1),
+});
+export type MessageInputT = z.infer<typeof MessageInput>;
+
+export const InsightInput = z.object({
+  title: z.string().min(1),
+  content: z.string().min(1),
+  source: z.enum(INSIGHT_SOURCES),
+  status: z.enum(INSIGHT_STATUSES).default("DRAFT"),
+  confidence: z.number().int().min(1).max(5).optional(),
+  tags: z.array(z.string()).optional(),
+  relatedActionIds: z.array(z.string()).optional(),
+  relatedReviewIds: z.array(z.string()).optional(),
+  relatedJournalIds: z.array(z.string()).optional(),
+  relatedSkillIds: z.array(z.string()).optional(),
+  relatedInsightIds: z.array(z.string()).optional(),
+  relatedConversationIds: z.array(z.string()).optional(),
+});
+export type InsightInputT = z.infer<typeof InsightInput>;
