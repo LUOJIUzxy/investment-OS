@@ -42,6 +42,27 @@ export default async function CockpitPage() {
         </p>
       </div>
 
+      {/* Primary CTA — Discuss with Agent (the main entrance) */}
+      <Link
+        href="/discuss"
+        style={{
+          display: "block",
+          background: "var(--accent)",
+          color: "#fff",
+          borderRadius: 10,
+          padding: "1.1rem 1.4rem",
+          textDecoration: "none",
+        }}
+      >
+        <div style={{ fontSize: "1.05rem", fontWeight: 700 }}>
+          💬 Discuss with Agent
+        </div>
+        <div style={{ fontSize: "0.85rem", opacity: 0.9 }}>
+          Talk through a reflection, mistake, or idea — and distill it into
+          structured knowledge.
+        </div>
+      </Link>
+
       {/* Today's Focus */}
       <Card title="Today's Focus">
         {d.todaysFocus ? (
@@ -68,10 +89,12 @@ export default async function CockpitPage() {
           }}
         >
           {[
+            { label: "Discuss with Agent", href: "/discuss" },
+            { label: "Run Decision Check", href: "/decision-check" },
             { label: "Record Action", href: "/actions/new" },
             { label: "Review Action", href: "/actions" },
-            { label: "Extract Skill", href: "/skills/new" },
-            { label: "Run Decision Check", href: "/decision-check" },
+            { label: "Write Journal", href: "/journal/new" },
+            { label: "Browse Skills", href: "/skills" },
           ].map(({ label, href }) => (
             <Link
               key={href}
@@ -91,6 +114,60 @@ export default async function CockpitPage() {
             </Link>
           ))}
         </div>
+      </Card>
+
+      {/* Latest Insights */}
+      <Card title="Latest Insights">
+        <div style={{ marginBottom: "0.75rem" }}>
+          <Link
+            href="/insights/new"
+            style={{ color: "var(--accent)", fontSize: "0.85rem" }}
+          >
+            + New insight
+          </Link>
+        </div>
+        {d.latestInsights.length === 0 ? (
+          <p style={{ color: "var(--muted)", fontSize: "0.85rem" }}>
+            No insights yet — distill one from a conversation in Discuss, or add
+            one manually.
+          </p>
+        ) : (
+          <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+            {d.latestInsights.map((i) => (
+              <li
+                key={i.id}
+                style={{
+                  padding: "0.4rem 0",
+                  borderTop: "1px solid var(--panel)",
+                }}
+              >
+                <Link
+                  href={`/insights/${i.id}`}
+                  style={{
+                    color: "var(--text)",
+                    textDecoration: "none",
+                    fontWeight: 600,
+                  }}
+                >
+                  {i.title}
+                </Link>
+                <span
+                  style={{
+                    color: "var(--muted)",
+                    fontSize: "0.78rem",
+                    marginLeft: 8,
+                  }}
+                >
+                  {i.status} · {i.source}
+                  {i.confidence ? ` · confidence ${i.confidence}/5` : ""}
+                  {i.relatedSkillCount
+                    ? ` · ${i.relatedSkillCount} skill${i.relatedSkillCount > 1 ? "s" : ""}`
+                    : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
 
       {/* Two-column grid: Pending Reviews + Strategy Performance */}
