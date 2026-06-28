@@ -8,6 +8,7 @@ const mockPush = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush }),
   useParams: () => ({ actionId: "action-123" }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 const mockAction = {

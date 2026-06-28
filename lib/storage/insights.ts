@@ -1,0 +1,105 @@
+import { prisma } from "./prisma";
+import { stringifyIds } from "./json";
+import type { InsightInputT } from "@/lib/types";
+
+const include = { tags: true } as const;
+
+function tagConnect(tags?: string[]) {
+  return (tags ?? []).map((name) => ({ where: { name }, create: { name } }));
+}
+
+const RELATION_FIELDS = [
+  "relatedActionIds",
+  "relatedReviewIds",
+  "relatedJournalIds",
+  "relatedSkillIds",
+  "relatedInsightIds",
+  "relatedConversationIds",
+] as const;
+
+/**
+ * Serialize only the relation-id arrays into their JSON-string columns. Scalar
+ * fields (title/content/source/status/confidence) keep their types via spread
+ * in the callers, so Prisma's required-field typing is preserved.
+ */
+function serializeRelations(
+  input: Partial<InsightInputT>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const field of RELATION_FIELDS) {
+    const value = input[field];
+    if (value !== undefined) out[field] = stringifyIds(value);
+  }
+  return out;
+}
+
+export function createInsight(input: InsightInputT) {
+  const {
+    tags,
+    relatedActionIds: _a,
+    relatedReviewIds: _r,
+    relatedJournalIds: _j,
+    relatedSkillIds: _s,
+    relatedInsightIds: _i,
+    relatedConversationIds: _c,
+    ...scalar
+  } = input;
+  return prisma.investmentInsight.create({
+    data: {
+      ...scalar,
+      ...serializeRelations(input),
+      tags: { connectOrCreate: tagConnect(tags) },
+    },
+    include,
+  });
+}
+
+export function getInsight(id: string) {
+  return prisma.investmentInsight.findUnique({ where: { id }, include });
+}
+
+export interface InsightFilter {
+  status?: string;
+  source?: string;
+  tag?: string;
+}
+
+export function listInsights(filter: InsightFilter = {}) {
+  return prisma.investmentInsight.findMany({
+    where: {
+      status: filter.status,
+      source: filter.source,
+      ...(filter.tag ? { tags: { some: { name: filter.tag } } } : {}),
+    },
+    include,
+    orderBy: { updatedAt: "desc" },
+  });
+}
+
+export function updateInsight(id: string, input: Partial<InsightInputT>) {
+  const {
+    tags,
+    relatedActionIds: _a,
+    relatedReviewIds: _r,
+    relatedJournalIds: _j,
+    relatedSkillIds: _s,
+    relatedInsightIds: _i,
+    relatedConversationIds: _c,
+    ...scalar
+  } = input;
+  return prisma.investmentInsight.update({
+    where: { id },
+    data: {
+      ...scalar,
+      ...serializeRelations(input),
+      ...(tags !== undefined
+        ? { tags: { set: [], connectOrCreate: tagConnect(tags) } }
+        : {}),
+    },
+    include,
+  });
+}
+
+export function deleteInsight(id: string) {
+  return prisma.investmentInsight.delete({ where: { id } });
+}

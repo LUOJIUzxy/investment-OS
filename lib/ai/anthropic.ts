@@ -14,15 +14,20 @@ import { buildExtractSkillPrompt } from "@/lib/prompts/extractSkill";
 import { buildDecisionCheckPrompt } from "@/lib/prompts/decisionCheck";
 import { buildJournalPrompt } from "@/lib/prompts/journal";
 import { buildPatternsPrompt } from "@/lib/prompts/patterns";
+import { buildDistillPrompt } from "@/lib/prompts/distill";
 import {
   ReportSchema,
   JournalSummarySchema,
   PatternSuggestionsSchema,
+  DistillResultSchema,
   type AIProvider,
   type ActionForAI,
   type DecisionContext,
   type JournalForAI,
   type ReviewForAI,
+  type ConversationForAI,
+  type DistillContext,
+  type KnowledgeDistillationResult,
 } from "./provider";
 import { FallbackProvider } from "./fallback";
 import { z } from "zod";
@@ -225,6 +230,21 @@ export class AnthropicProvider implements AIProvider {
       return JournalSummarySchema.parse(parsed);
     } catch {
       return this.fallback.summarizeJournal(entry);
+    }
+  }
+
+  async distillConversation(
+    conversation: ConversationForAI,
+    existingContext: DistillContext,
+  ): Promise<KnowledgeDistillationResult> {
+    try {
+      const text = await callClaude(
+        buildDistillPrompt(conversation, existingContext),
+      );
+      const parsed = parseJson(text);
+      return DistillResultSchema.parse(parsed) as KnowledgeDistillationResult;
+    } catch {
+      return this.fallback.distillConversation(conversation, existingContext);
     }
   }
 }

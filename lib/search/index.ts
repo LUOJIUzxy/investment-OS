@@ -301,3 +301,37 @@ export async function findPastFailures(
 
   return scored.sort((a, b) => b.score - a.score).slice(0, limit);
 }
+
+// ---------------------------------------------------------------------------
+// Helper: findRelatedInsights — dedup context for distillation (AD-10, FR-13).
+// Keyword-based now; RAG-swappable behind this stable interface (NFR-5).
+// ---------------------------------------------------------------------------
+
+export interface RelatedInsight {
+  id: string;
+  title: string;
+  content: string;
+}
+
+export async function findRelatedInsights(
+  seed: SearchSeed,
+  limit = 5,
+): Promise<RelatedInsight[]> {
+  const rows = await prisma.investmentInsight.findMany({
+    orderBy: { updatedAt: "desc" },
+  });
+  const tokens = tokenize(seed.q);
+  return rows
+    .map((i) => ({
+      insight: i,
+      score: tokens.length ? keywordScore(tokens, i.title, i.content) : 0,
+    }))
+    .filter((s) => s.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((s) => ({
+      id: s.insight.id,
+      title: s.insight.title,
+      content: s.insight.content,
+    }));
+}

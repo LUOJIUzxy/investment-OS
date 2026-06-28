@@ -19,11 +19,13 @@ model Asset {
 }
 
 model Tag {
-  id       String             @id @default(cuid())
-  name     String             @unique
-  actions  InvestmentAction[] @relation("ActionTags")
-  skills   InvestmentSkill[]  @relation("SkillTags")
-  journals InvestmentJournal[] @relation("JournalTags")
+  id            String              @id @default(cuid())
+  name          String              @unique
+  actions       InvestmentAction[]  @relation("ActionTags")
+  skills        InvestmentSkill[]   @relation("SkillTags")
+  journals      InvestmentJournal[] @relation("JournalTags")
+  conversations Conversation[]      @relation("ConversationTags")
+  insights      InvestmentInsight[] @relation("InsightTags")
 }
 
 model InvestmentAction {
@@ -148,4 +150,49 @@ model UserProfile {
   methodologyNotes String?
   riskTolerance    String?
   updatedAt        DateTime @updatedAt
+}
+
+// --- V1.1: Discuss with Agent (Experience layer) ---
+
+model Conversation {
+  id        String                @id @default(cuid())
+  title     String?
+  summary   String?
+  tags      Tag[]                 @relation("ConversationTags")
+  messages  ConversationMessage[]
+  createdAt DateTime              @default(now())
+  updatedAt DateTime              @updatedAt
+}
+
+model ConversationMessage {
+  id             String       @id @default(cuid())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversationId String
+  role           String // USER | ASSISTANT | SYSTEM
+  content        String
+  createdAt      DateTime     @default(now())
+}
+
+// --- V1.1: InvestmentInsight (Knowledge layer) ---
+// Relation-id arrays are JSON-string columns (AD-9). The knowledge object is the
+// sole source of truth for the conversation<->knowledge link (AD-8); Conversation
+// carries no knowledge columns.
+
+model InvestmentInsight {
+  id                     String   @id @default(cuid())
+  title                  String
+  content                String
+  source                 String // CONVERSATION | TRADE_REVIEW | JOURNAL | READING | MARKET_OBSERVATION | MANUAL
+  status                 String   @default("DRAFT") // DRAFT | GROWING | CONFIRMED | DEPRECATED
+  confidence             Int?
+  tags                   Tag[]    @relation("InsightTags")
+  relatedActionIds       String   @default("[]")
+  relatedReviewIds       String   @default("[]")
+  relatedJournalIds      String   @default("[]")
+  relatedSkillIds        String   @default("[]")
+  relatedInsightIds      String   @default("[]")
+  relatedConversationIds String   @default("[]")
+  relatedPrincipleIds    String   @default("[]") // reserved for V1.2
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 }

@@ -1,6 +1,6 @@
 "use client";
-import React, { useEffect, useState } from "react";
-import { useRouter, useParams } from "next/navigation";
+import React, { Suspense, useEffect, useState } from "react";
+import { useRouter, useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Card } from "@/app/components/Card";
 import { TextField, TextArea, SelectField } from "@/app/components/Field";
@@ -79,9 +79,10 @@ const scoreOptions = [
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export default function ReviewPage() {
+function ReviewForm() {
   const router = useRouter();
   const params = useParams();
+  const sp = useSearchParams();
   const actionId = params?.actionId as string;
 
   // ── Loading state ────────────────────────────────────────────────────────
@@ -131,6 +132,14 @@ export default function ReviewPage() {
           setLesson(r.lesson ?? "");
           setScore(r.score != null ? String(r.score) : "");
           setShouldBecomeSkill(r.shouldBecomeSkill ?? false);
+        } else {
+          // No existing review: prefill from distilled-candidate query params
+          // (AD-7). Unknown params are ignored.
+          if (sp.get("lesson")) setLesson(sp.get("lesson") as string);
+          if (sp.get("whatWentWrong"))
+            setWhatWentWrong(sp.get("whatWentWrong") as string);
+          if (sp.get("behavioralMistakes"))
+            setBehavioralMistakes(sp.get("behavioralMistakes") as string);
         }
       })
       .catch((err: unknown) => {
@@ -644,5 +653,13 @@ export default function ReviewPage() {
         </div>
       </form>
     </div>
+  );
+}
+
+export default function ReviewPage() {
+  return (
+    <Suspense fallback={<div style={{ padding: "1.5rem" }}>Loading…</div>}>
+      <ReviewForm />
+    </Suspense>
   );
 }

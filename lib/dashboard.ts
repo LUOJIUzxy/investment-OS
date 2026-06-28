@@ -1,7 +1,18 @@
 import { prisma } from "@/lib/storage/prisma";
+import { parseIds } from "@/lib/storage/json";
 import { STRATEGY_TYPES } from "@/lib/types";
 import type { StrategyType } from "@/lib/types";
 import type { TrafficLightValue } from "@/app/components/TrafficLight";
+
+export interface LatestInsight {
+  id: string;
+  title: string;
+  status: string;
+  confidence: number | null;
+  source: string;
+  relatedSkillCount: number;
+  updatedAt: Date;
+}
 
 export interface StrategyPerf {
   strategy: StrategyType;
@@ -48,6 +59,7 @@ export interface DashboardData {
   counts: { actions: number; reviews: number; skills: number };
   pendingReviews: PendingReviewAction[];
   recentSkills: RecentSkill[];
+  latestInsights: LatestInsight[];
   strategyPerformance: StrategyPerf[];
   topMistakes: MistakePatternRow[];
   todaysFocus: TodaysFocus | null;
@@ -205,6 +217,21 @@ export async function getDashboard(): Promise<DashboardData> {
     }
   }
 
+  // Latest insights (FR-21) — knowledge growth surfaced on the cockpit.
+  const insightRows = await prisma.investmentInsight.findMany({
+    orderBy: { updatedAt: "desc" },
+    take: 5,
+  });
+  const latestInsights: LatestInsight[] = insightRows.map((i) => ({
+    id: i.id,
+    title: i.title,
+    status: i.status,
+    confidence: i.confidence,
+    source: i.source,
+    relatedSkillCount: parseIds(i.relatedSkillIds).length,
+    updatedAt: i.updatedAt,
+  }));
+
   return {
     counts: {
       actions: actionsCount,
@@ -213,6 +240,7 @@ export async function getDashboard(): Promise<DashboardData> {
     },
     pendingReviews,
     recentSkills,
+    latestInsights,
     strategyPerformance,
     topMistakes,
     todaysFocus,

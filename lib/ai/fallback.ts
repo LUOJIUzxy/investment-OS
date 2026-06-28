@@ -11,7 +11,12 @@ import type {
   DecisionContext,
   JournalForAI,
   ReviewForAI,
+  ConversationForAI,
+  DistillContext,
+  KnowledgeDistillationResult,
+  InsightDraft,
 } from "./provider";
+import { DistillResultSchema } from "./provider";
 
 /**
  * FallbackProvider — deterministic, no network, always works.
@@ -384,4 +389,82 @@ export class FallbackProvider implements AIProvider {
 
     return { themes, linkedSkillSuggestions };
   }
+
+  // -------------------------------------------------------------------------
+  // distillConversation — deterministic, offline (AD-11). Conservative: only
+  // substantive user reflections become Insight candidates; everything else is
+  // empty (those need an LLM — Story 3.2). Never fabricates advice. Dedups
+  // against existing insights. Always passes DistillResultSchema.
+  // -------------------------------------------------------------------------
+  async distillConversation(
+    conversation: ConversationForAI,
+    existingContext: DistillContext,
+  ): Promise<KnowledgeDistillationResult> {
+    const userMessages = conversation.messages
+      .filter((m) => m.role === "USER")
+      .map((m) => m.content.trim())
+      .filter(Boolean);
+
+    const conversationSummary = userMessages.length
+      ? truncate(userMessages[0], 140)
+      : "No substantial content to distill yet.";
+
+    const existingKeys = new Set(
+      existingContext.relatedInsights.map((i) => titleKey(i.title)),
+    );
+
+    const insights: InsightDraft[] = [];
+    for (const message of userMessages) {
+      // Conservative: only reflections of real substance (FR-15).
+      if (message.length < 80) continue;
+      const title = firstSentence(message);
+      const key = titleKey(title);
+      if (existingKeys.has(key)) continue; // dedup vs existing (FR-13)
+      if (insights.some((i) => titleKey(i.title) === key)) continue;
+      insights.push({ title, content: message, source: "CONVERSATION" });
+      existingKeys.add(key);
+      if (insights.length >= 3) break; // never flood
+    }
+
+    const result: KnowledgeDistillationResult = {
+      conversationSummary,
+      insights,
+      skills: [],
+      journals: [],
+      mistakePatterns: [],
+      actions: [],
+      reviews: [],
+      suggestedLinks: [],
+      updatesToExistingKnowledge: [],
+    };
+    // Guarantee the shared contract holds.
+    DistillResultSchema.parse(result);
+    return result;
+  }
+}
+
+/** Trim to a length, adding an ellipsis if cut. */
+function truncate(s: string, max: number): string {
+  const t = s.trim().replace(/\s+/g, " ");
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+}
+
+/** First sentence of a message, capped at a word boundary (~70 chars). */
+function firstSentence(s: string): string {
+  const sentence = s.trim().split(/(?<=[.!?])\s/)[0] ?? s.trim();
+  const capped = sentence.replace(/\s+/g, " ");
+  if (capped.length <= 70) return capped;
+  const slice = capped.slice(0, 70);
+  const lastSpace = slice.lastIndexOf(" ");
+  return `${slice.slice(0, lastSpace > 40 ? lastSpace : 70).trim()}…`;
+}
+
+/** Normalized prefix used to detect near-duplicate insight titles. */
+function titleKey(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 40);
 }

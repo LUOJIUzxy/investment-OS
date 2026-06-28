@@ -1,0 +1,471 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { postJSON } from "@/lib/client";
+import { Card } from "@/app/components/Card";
+import { MARKETS, STRATEGY_TYPES } from "@/lib/types";
+
+interface InsightDraft {
+  title: string;
+  content: string;
+  confidence?: number;
+}
+interface SkillCandidate {
+  name: string;
+  market?: string;
+  strategyType?: string;
+  scenario?: string;
+  executionRule?: string;
+}
+
+const validMarket = (v?: string) =>
+  v && (MARKETS as readonly string[]).includes(v) ? v : "OTHER";
+const validStrategy = (v?: string) =>
+  v && (STRATEGY_TYPES as readonly string[]).includes(v) ? v : "OTHER";
+interface JournalDraft {
+  title: string;
+  marketView?: string;
+}
+interface PatternDraft {
+  key: string;
+  name: string;
+  description: string;
+  severity: string;
+}
+interface ActionDraft {
+  assetName?: string;
+  market?: string;
+  actionType?: string;
+  strategyType?: string;
+}
+interface ReviewDraft {
+  actionId?: string;
+  lesson?: string;
+}
+interface LinkSuggestion {
+  sourceType: string;
+  sourceId: string;
+  targetType: string;
+  targetId: string;
+  reason: string;
+}
+interface UpdateSuggestion {
+  targetType: string;
+  targetId: string;
+  updateType: string;
+  proposedChange: string;
+  reason: string;
+}
+interface DistillResult {
+  conversationSummary: string;
+  insights: InsightDraft[];
+  skills: SkillCandidate[];
+  journals: JournalDraft[];
+  mistakePatterns: PatternDraft[];
+  actions: ActionDraft[];
+  reviews: ReviewDraft[];
+  suggestedLinks: LinkSuggestion[];
+  updatesToExistingKnowledge: UpdateSuggestion[];
+  truncated?: boolean;
+}
+
+/** Map a knowledge targetType to its detail route base, when one exists. */
+function hrefFor(targetType: string, id: string): string | null {
+  const t = targetType.toUpperCase();
+  if (t.includes("INSIGHT")) return `/insights/${id}`;
+  if (t.includes("SKILL")) return `/skills/${id}`;
+  if (t.includes("ACTION")) return `/actions/${id}`;
+  return null;
+}
+
+export default function DistillPanel({
+  conversationId,
+}: {
+  conversationId: string;
+}) {
+  const [result, setResult] = useState<DistillResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState<Record<string, boolean>>({});
+
+  async function distill() {
+    setLoading(true);
+    setError("");
+    setResult(null);
+    setDone({});
+    try {
+      setResult(
+        await postJSON<DistillResult>("/api/distill", { conversationId }),
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Distillation failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function mark(id: string) {
+    setDone((d) => ({ ...d, [id]: true }));
+  }
+
+  const isEmpty =
+    result !== null &&
+    result.insights.length === 0 &&
+    result.skills.length === 0 &&
+    result.journals.length === 0 &&
+    result.mistakePatterns.length === 0 &&
+    result.actions.length === 0 &&
+    result.reviews.length === 0;
+
+  return (
+    <div style={{ marginTop: "0.5rem" }}>
+      <button
+        onClick={distill}
+        disabled={loading}
+        style={{
+          padding: "0.4rem 0.9rem",
+          background: "var(--accent)",
+          color: "#fff",
+          border: "none",
+          borderRadius: 6,
+          cursor: "pointer",
+        }}
+      >
+        {loading ? "Distilling…" : "Distill Knowledge"}
+      </button>
+
+      {error && (
+        <p role="alert" style={{ color: "var(--red)", fontSize: "0.85rem" }}>
+          {error}
+        </p>
+      )}
+
+      {result && (
+        <div data-testid="distill-result" style={{ marginTop: "0.75rem" }}>
+          <Card title="Conversation summary">
+            <p style={{ whiteSpace: "pre-wrap" }}>
+              {result.conversationSummary}
+            </p>
+            {result.truncated && (
+              <p style={{ color: "var(--muted)", fontSize: "0.75rem" }}>
+                Older messages were not included (window limit).
+              </p>
+            )}
+          </Card>
+
+          {isEmpty && (
+            <p style={{ color: "var(--muted)" }}>
+              Nothing substantial to distill yet — keep the conversation going.
+            </p>
+          )}
+
+          {result.insights.map((ins, idx) => (
+            <InsightCandidate
+              key={`i${idx}`}
+              draft={ins}
+              done={done[`i${idx}`]}
+              conversationId={conversationId}
+              onAccepted={() => mark(`i${idx}`)}
+            />
+          ))}
+
+          {result.skills.map((s, idx) => (
+            <Candidate
+              key={`s${idx}`}
+              title={`Skill: ${s.name}`}
+              done={done[`s${idx}`]}
+              detail={s.executionRule || s.scenario}
+              onAccept={async () => {
+                await postJSON("/api/skills", {
+                  name: s.name,
+                  market: validMarket(s.market),
+                  strategyType: validStrategy(s.strategyType),
+                  scenario: s.scenario,
+                  executionRule: s.executionRule,
+                  relatedCaseIds: [],
+                });
+                mark(`s${idx}`);
+              }}
+            />
+          ))}
+
+          {result.journals.map((j, idx) => (
+            <Candidate
+              key={`j${idx}`}
+              title={`Journal: ${j.title}`}
+              done={done[`j${idx}`]}
+              detail={j.marketView}
+              onAccept={async () => {
+                await postJSON("/api/journal", {
+                  title: j.title,
+                  date: new Date().toISOString(),
+                  marketView: j.marketView,
+                });
+                mark(`j${idx}`);
+              }}
+            />
+          ))}
+
+          {result.mistakePatterns.map((p, idx) => (
+            <Card
+              key={`p${idx}`}
+              title={`Mistake pattern: ${p.name} (${p.severity})`}
+            >
+              <p style={{ fontSize: "0.85rem" }}>{p.description}</p>
+              <p style={{ color: "var(--muted)", fontSize: "0.75rem" }}>
+                Recorded automatically as you review losing trades.
+              </p>
+            </Card>
+          ))}
+
+          {result.actions.map((a, idx) => {
+            const params = new URLSearchParams({ conversationId });
+            if (a.assetName) params.set("assetName", a.assetName);
+            if (a.market) params.set("market", a.market);
+            if (a.actionType) params.set("actionType", a.actionType);
+            if (a.strategyType) params.set("strategyType", a.strategyType);
+            return (
+              <Card key={`a${idx}`} title="Trade to record">
+                <p style={{ fontSize: "0.85rem" }}>
+                  {[a.assetName, a.actionType, a.market]
+                    .filter(Boolean)
+                    .join(" · ") || "An action you mentioned"}
+                </p>
+                <Link
+                  href={`/actions/new?${params.toString()}`}
+                  style={{ color: "var(--accent)" }}
+                >
+                  Open prefilled record form →
+                </Link>
+              </Card>
+            );
+          })}
+
+          {result.reviews.map((r, idx) => (
+            <Card key={`r${idx}`} title="Review to record">
+              {r.actionId ? (
+                <Link
+                  href={`/reviews/${r.actionId}?conversationId=${conversationId}`}
+                  style={{ color: "var(--accent)" }}
+                >
+                  Open prefilled review form →
+                </Link>
+              ) : (
+                <p style={{ color: "var(--muted)", fontSize: "0.8rem" }}>
+                  Reflects a past action — open that action to review it.
+                </p>
+              )}
+            </Card>
+          ))}
+
+          {(result.suggestedLinks.length > 0 ||
+            result.updatesToExistingKnowledge.length > 0) && (
+            <Card title="Suggested links & updates">
+              {result.suggestedLinks.map((l, idx) => {
+                const href = hrefFor(l.targetType, l.targetId);
+                return (
+                  <p key={`l${idx}`} style={{ fontSize: "0.8rem" }}>
+                    {l.reason}{" "}
+                    {href && (
+                      <Link href={href} style={{ color: "var(--accent)" }}>
+                        view target →
+                      </Link>
+                    )}
+                  </p>
+                );
+              })}
+              {result.updatesToExistingKnowledge.map((u, idx) => {
+                const href = hrefFor(u.targetType, u.targetId);
+                return (
+                  <p key={`u${idx}`} style={{ fontSize: "0.8rem" }}>
+                    {u.updateType}: {u.proposedChange}{" "}
+                    {href && (
+                      <Link href={href} style={{ color: "var(--accent)" }}>
+                        view on target →
+                      </Link>
+                    )}
+                  </p>
+                );
+              })}
+            </Card>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function InsightCandidate({
+  draft,
+  done,
+  conversationId,
+  onAccepted,
+}: {
+  draft: InsightDraft;
+  done?: boolean;
+  conversationId: string;
+  onAccepted: () => void;
+}) {
+  const [title, setTitle] = useState(draft.title);
+  const [content, setContent] = useState(draft.content);
+  const [discarded, setDiscarded] = useState(false);
+  const [error, setError] = useState("");
+
+  if (discarded || done)
+    return (
+      <Card>
+        <span style={{ color: "var(--muted)", fontSize: "0.8rem" }}>
+          {done ? `Saved insight: ${title}` : "Discarded"}
+        </span>
+      </Card>
+    );
+
+  async function accept() {
+    setError("");
+    try {
+      await postJSON("/api/insights", {
+        title,
+        content,
+        source: "CONVERSATION",
+        relatedConversationIds: [conversationId],
+      });
+      onAccepted();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Save failed");
+    }
+  }
+
+  return (
+    <Card title="Insight candidate">
+      <input
+        aria-label="Insight title"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        style={{
+          width: "100%",
+          background: "var(--bg)",
+          color: "var(--text)",
+          border: "1px solid var(--panel)",
+          borderRadius: 6,
+          padding: "0.35rem",
+        }}
+      />
+      <textarea
+        aria-label="Insight content"
+        value={content}
+        onChange={(e) => setContent(e.target.value)}
+        rows={3}
+        style={{
+          width: "100%",
+          marginTop: 6,
+          background: "var(--bg)",
+          color: "var(--text)",
+          border: "1px solid var(--panel)",
+          borderRadius: 6,
+          padding: "0.35rem",
+        }}
+      />
+      {error && (
+        <p role="alert" style={{ color: "var(--red)", fontSize: "0.8rem" }}>
+          {error}
+        </p>
+      )}
+      <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+        <button
+          onClick={accept}
+          style={{
+            padding: "0.3rem 0.8rem",
+            background: "var(--green)",
+            color: "#fff",
+            border: "none",
+            borderRadius: 6,
+            cursor: "pointer",
+          }}
+        >
+          Accept
+        </button>
+        <button
+          onClick={() => setDiscarded(true)}
+          style={{
+            padding: "0.3rem 0.8rem",
+            background: "var(--panel)",
+            color: "var(--text)",
+            border: "none",
+            borderRadius: 6,
+            cursor: "pointer",
+          }}
+        >
+          Discard
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+function Candidate({
+  title,
+  detail,
+  done,
+  onAccept,
+}: {
+  title: string;
+  detail?: string;
+  done?: boolean;
+  onAccept: () => Promise<void> | void;
+}) {
+  const [discarded, setDiscarded] = useState(false);
+  const [error, setError] = useState("");
+  if (discarded || done)
+    return (
+      <Card>
+        <span style={{ color: "var(--muted)", fontSize: "0.8rem" }}>
+          {done ? `Saved: ${title}` : "Discarded"}
+        </span>
+      </Card>
+    );
+  return (
+    <Card title={title}>
+      {detail && <p style={{ fontSize: "0.85rem" }}>{detail}</p>}
+      {error && (
+        <p role="alert" style={{ color: "var(--red)", fontSize: "0.8rem" }}>
+          {error}
+        </p>
+      )}
+      <div style={{ display: "flex", gap: 8 }}>
+        <button
+          onClick={async () => {
+            try {
+              await onAccept();
+            } catch (e) {
+              setError(e instanceof Error ? e.message : "Save failed");
+            }
+          }}
+          style={{
+            padding: "0.3rem 0.8rem",
+            background: "var(--green)",
+            color: "#fff",
+            border: "none",
+            borderRadius: 6,
+            cursor: "pointer",
+          }}
+        >
+          Accept
+        </button>
+        <button
+          onClick={() => setDiscarded(true)}
+          style={{
+            padding: "0.3rem 0.8rem",
+            background: "var(--panel)",
+            color: "var(--text)",
+            border: "none",
+            borderRadius: 6,
+            cursor: "pointer",
+          }}
+        >
+          Discard
+        </button>
+      </div>
+    </Card>
+  );
+}

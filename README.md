@@ -6,6 +6,8 @@ Not a trading tool, portfolio tracker, or chatbot. Investment OS improves decisi
 
 Supports A-shares, US equities, and Web3. Suitable for long-term value investing and short-term sentiment trading.
 
+As of **V1.1**, Investment OS is **conversation-first**: the main entrance is **Discuss with Agent** (`/discuss`). You talk freely with a calm investment coach about reflections, mistakes, mental models, and decisions, and the agent **distills** that raw experience into structured, reviewable knowledge — Insights, Skills, Journal entries, and more — that you accept before it is saved. The form-based flows remain for precise input.
+
 > **Not financial advice.** Investment OS never predicts prices, never issues direct buy or sell commands, and is not optimized for short-term profit. It optimizes for decision discipline, learning, and long-term decision quality.
 
 ---
@@ -13,10 +15,10 @@ Supports A-shares, US equities, and Web3. Suitable for long-term value investing
 ## Learning Flywheel
 
 ```
-Record Action → Review → Extract Skill → Pattern Detection → Decision Check → Better Action
+Discuss / Record → Review → Distill / Extract → Pattern Detection → Decision Check → Better Action
 ```
 
-Each cycle compounds your decision quality. The goal is to build a personalized reasoning system that remembers every lesson, mistake, and insight over decades.
+Each cycle compounds your decision quality. The three knowledge layers — **Experience** (actions, reviews, journals, conversations) → **Knowledge** (insights, skills, mistake patterns) → **Decision** (decision checks) — turn raw experience into a personalized reasoning system that remembers every lesson, mistake, and insight over decades.
 
 ---
 
@@ -61,21 +63,38 @@ npm test
 
 ## Data Model
 
-| Entity                | Description                                                                                                                                                                                                                                                                      |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Asset**             | A tradeable instrument (name, optional ticker, market). Deduplicated by ticker + market.                                                                                                                                                                                         |
-| **Tag**               | A freeform label. Many-to-many with actions and skills.                                                                                                                                                                                                                          |
-| **InvestmentAction**  | A recorded investment move: asset, market, action type, strategy, entry details, emotional state, confidence, position size, stop-loss, expected outcome, notes.                                                                                                                 |
-| **InvestmentReview**  | A post-mortem on an action: actual outcome, thesis correctness, what went right/wrong, behavioral mistakes, lesson, score (1–10). One-to-one with action.                                                                                                                        |
-| **InvestmentSkill**   | A reusable rule or pattern extracted from experience: name, market, strategy, trigger conditions, execution rule, risk warning, invalidation condition. Versioned — editing creates a new row with an incremented version and a `previousVersionId` pointer, preserving history. |
-| **DecisionCheck**     | A pre-trade rationality check: proposed inputs, traffic-light result (GREEN/YELLOW/RED), rationality score (1–10), risk flags, missing assumptions, suggested questions, recommendation from a fixed set.                                                                        |
-| **InvestmentJournal** | A dated journal entry: market view, macro/sector thoughts, mistakes and lessons this week, new ideas. Supports AI-generated summaries via `summarizeJournal`.                                                                                                                    |
-| **MistakePattern**    | A named behavioral pattern (e.g. FOMO chasing, ignoring stop-loss) with occurrence count, cumulative impact, and severity. Detected automatically by the rule engine after each review; AI can also suggest novel patterns.                                                      |
-| **UserProfile**       | Singleton profile: display name, methodology notes, risk tolerance. A personal knowledge store — not yet fed into the AI prompt during decision checks (planned for V2).                                                                                                         |
+| Entity                  | Description                                                                                                                                                                                                                                                                                                                       |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Asset**               | A tradeable instrument (name, optional ticker, market). Deduplicated by ticker + market.                                                                                                                                                                                                                                          |
+| **Tag**                 | A freeform label. Many-to-many with actions and skills.                                                                                                                                                                                                                                                                           |
+| **InvestmentAction**    | A recorded investment move: asset, market, action type, strategy, entry details, emotional state, confidence, position size, stop-loss, expected outcome, notes.                                                                                                                                                                  |
+| **InvestmentReview**    | A post-mortem on an action: actual outcome, thesis correctness, what went right/wrong, behavioral mistakes, lesson, score (1–10). One-to-one with action.                                                                                                                                                                         |
+| **InvestmentSkill**     | A reusable rule or pattern extracted from experience: name, market, strategy, trigger conditions, execution rule, risk warning, invalidation condition. Versioned — editing creates a new row with an incremented version and a `previousVersionId` pointer, preserving history.                                                  |
+| **DecisionCheck**       | A pre-trade rationality check: proposed inputs, traffic-light result (GREEN/YELLOW/RED), rationality score (1–10), risk flags, missing assumptions, suggested questions, recommendation from a fixed set.                                                                                                                         |
+| **InvestmentJournal**   | A dated journal entry: market view, macro/sector thoughts, mistakes and lessons this week, new ideas. Supports AI-generated summaries via `summarizeJournal`.                                                                                                                                                                     |
+| **MistakePattern**      | A named behavioral pattern (e.g. FOMO chasing, ignoring stop-loss) with occurrence count, cumulative impact, and severity. Detected automatically by the rule engine after each review; AI can also suggest novel patterns.                                                                                                       |
+| **Conversation**        | _(V1.1)_ A persisted Discuss thread (auto-titled from the first message). Holds **no** forward links to knowledge — knowledge objects own the backlink, so deleting a conversation never deletes distilled knowledge.                                                                                                             |
+| **ConversationMessage** | _(V1.1)_ A message in a thread (USER / ASSISTANT / SYSTEM), ordered by creation time.                                                                                                                                                                                                                                             |
+| **InvestmentInsight**   | _(V1.1)_ A distilled mental model / belief / cognitive upgrade — more abstract than a Skill. Has a `source` (CONVERSATION / TRADE_REVIEW / JOURNAL / READING / MARKET_OBSERVATION / MANUAL) and a `status` (DRAFT → GROWING → CONFIRMED → DEPRECATED), confidence, tags, and relation links back to conversations/skills/actions. |
+| **UserProfile**         | Singleton profile: display name, methodology notes, risk tolerance. A personal knowledge store — not yet fed into the AI prompt during decision checks (planned for V2).                                                                                                                                                          |
 
 ---
 
 ## Core Workflows
+
+### Discuss with Agent (`/discuss`) — the main entrance _(V1.1)_
+
+Talk freely with the investment coach about reflections, mistakes, mental models, market observations, or a decision you're weighing. Conversations are thread-based and saved locally; start new ones or reopen past ones from the sidebar. The agent responds as a calm, rational, risk-aware coach — never buy/sell advice, never price predictions.
+
+**Chat requires `ANTHROPIC_API_KEY`** (a clear in-UI notice appears and sending is disabled when it's unset); the rest of the page — history and distillation — keeps working offline.
+
+### Knowledge Distillation _(V1.1)_
+
+On a conversation, click **Distill Knowledge**. The agent analyzes the thread (over a bounded recent-message window) and returns **candidates grouped by type** — Insights, Skills, Journal entries, Mistake patterns, plus Action/Review candidates and suggested links/updates. Nothing is auto-saved: you **accept, edit, or discard** each candidate. Accepted **Insights record a backlink** to the source conversation (`relatedConversationIds`); Skills and Journals are saved without a conversation backlink in V1.1 (the `InvestmentInsight` entity is the one that carries provenance — extending it to other types is on the roadmap). Action/Review candidates open the existing forms pre-filled. Distillation has a deterministic offline fallback (conservative heuristic extraction), so it works with no API key.
+
+### Insights (`/insights`) _(V1.1)_
+
+Browse, filter (status / source / tag), create, edit, and delete distilled insights. Each has a status you advance over time (DRAFT → GROWING → CONFIRMED → DEPRECATED) and links to related knowledge. The cockpit surfaces **Latest Insights** so knowledge growth is visible.
 
 ### Record Action (`/actions/new`)
 
@@ -106,7 +125,7 @@ Before making a move, run a pre-trade rationality check. Provide the proposed ma
 
 ### Dashboard (`/`)
 
-The Investment Cockpit shows: today's behavioral focus (top recent mistake pattern), pending reviews, strategy performance (thesis accuracy, avg score, avg confidence by strategy type), recent skills, and quick-action buttons.
+The Investment Cockpit leads with **Discuss with Agent** as the primary call-to-action and shows: today's behavioral focus (top recent mistake pattern), **Latest Insights** _(V1.1)_, pending reviews, strategy performance (thesis accuracy, avg score, avg confidence by strategy type), recent skills, and quick-action buttons (Discuss first).
 
 ### Search (`/search`)
 
@@ -186,7 +205,7 @@ lib/
   dashboard.ts              Dashboard data aggregation
   client.ts                 Browser-side fetch helpers
 prisma/
-  schema.prisma             Full schema (all V1 + V1.5 tables)
+  schema.prisma             Full schema (all V1 + V1.5 + V1.1 tables)
   seed.ts                   Optional sample data
 tests/
   storage/                  Repository CRUD tests
@@ -208,9 +227,21 @@ Record Action, Review Action, Extract Skill with versioning, Decision Check with
 
 Investment Journal (market/macro notes, weekly lessons, AI-generated summary), Mistake Pattern Engine (six built-in rules: FOMO chasing, averaging down on losers, ignoring stop-loss, overconfidence, revenge trading, momentum chasing; auto-detection after each review; AI-suggested novel patterns; cockpit Today's Focus + Top Mistakes wired to live data), Markdown/Obsidian export (single-document per type + full vault `.zip` via `jszip`), Export UI at `/export`. ~182 tests.
 
+### V1.1 ✓ (complete) — conversation-first
+
+**Discuss with Agent** (`/discuss`): thread-based, persisted chat with the coach (chat requires `ANTHROPIC_API_KEY`). **Knowledge Distillation**: `distillConversation` turns a thread into reviewable candidates (Insights / Skills / Journals / Mistake patterns / Actions / Reviews) you accept, edit, or discard — accepted Insights record a conversation backlink (`relatedConversationIds`; other content types are saved without one in V1.1); Action/Review candidates open pre-filled forms; deterministic offline fallback. New **InvestmentInsight** entity + `/insights` views. Cockpit reprioritized around Discuss + Latest Insights. ~238 tests.
+
+### V1.2 (next)
+
+Investment Principle entity + `/principles`; apply update-existing-knowledge from distillation; cross-object search over conversations and insights.
+
+### V1.3
+
+Richer mistake-pattern extraction from chat, skill evolution from conversation, weekly reflection generation.
+
 ### V2
 
-Embeddings, semantic/vector search, RAG-powered decision context, weekly reflection synthesis.
+Embeddings, semantic/vector search, RAG-powered decision context.
 
 ### V3
 
