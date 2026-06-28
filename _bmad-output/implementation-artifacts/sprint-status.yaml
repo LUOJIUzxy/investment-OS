@@ -45,7 +45,7 @@ development_status:
   epic-3: in-progress
   3-1-distillation-result-contract-and-fallback: review
   3-2-anthropic-distillconversation: review
-  3-3-distillation-retrieval-and-window: backlog
+  3-3-distillation-retrieval-and-window: review
   3-4-distill-api: backlog
   3-5-distill-review-ui: backlog
   3-6-form-prefill-from-query-params: backlog

@@ -286,6 +286,14 @@ export interface DistillContext {
   relatedPatterns?: { id: string; key: string; name: string }[];
 }
 
+/**
+ * Max most-recent messages a single distillation call considers (AD-10). Single
+ * owner — imported by both the provider and the distill route so they cannot
+ * diverge. Longer threads are truncated to this window (truncation surfaced to
+ * the user, never silent).
+ */
+export const DISTILL_MESSAGE_WINDOW = 40;
+
 // ---------------------------------------------------------------------------
 // AIProvider interface
 // ---------------------------------------------------------------------------
