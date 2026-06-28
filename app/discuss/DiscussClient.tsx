@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { getJSON, postJSON, deleteJSON } from "@/lib/client";
+import DistillPanel from "./DistillPanel";
 
 interface Conversation {
   id: string;
@@ -255,7 +256,9 @@ export default function DiscussClient({
           )}
         </div>
 
-        <div style={{ display: "flex", gap: 8 }}>
+        {activeId !== null && <DistillPanel conversationId={activeId} />}
+
+        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
           <textarea
             aria-label="Message"
             value={input}
