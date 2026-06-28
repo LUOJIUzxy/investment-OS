@@ -1,6 +1,6 @@
 "use client";
-import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Card } from "@/app/components/Card";
 import { TextField, TextArea, SelectField } from "@/app/components/Field";
 import { postJSON } from "@/lib/client";
@@ -28,14 +28,32 @@ interface CompleteResult {
   summary: string;
 }
 
-export default function ActionNewPage() {
+function ActionNewForm() {
   const router = useRouter();
+  // Prefill from query params (e.g. distilled Action candidate, AD-7). Unknown
+  // params are ignored; an out-of-enum value falls back to the default.
+  const sp = useSearchParams();
+  const pick = <T extends readonly string[]>(
+    key: string,
+    allowed: T,
+    fallback: string,
+  ) => {
+    const v = sp.get(key);
+    return v && (allowed as readonly string[]).includes(v) ? v : fallback;
+  };
+  const conversationId = sp.get("conversationId");
 
   // Required fields
-  const [assetName, setAssetName] = useState("");
-  const [market, setMarket] = useState<string>(MARKETS[0]);
-  const [actionType, setActionType] = useState<string>(ACTION_TYPES[0]);
-  const [strategyType, setStrategyType] = useState<string>(STRATEGY_TYPES[0]);
+  const [assetName, setAssetName] = useState(sp.get("assetName") ?? "");
+  const [market, setMarket] = useState<string>(
+    pick("market", MARKETS, MARKETS[0]),
+  );
+  const [actionType, setActionType] = useState<string>(
+    pick("actionType", ACTION_TYPES, ACTION_TYPES[0]),
+  );
+  const [strategyType, setStrategyType] = useState<string>(
+    pick("strategyType", STRATEGY_TYPES, STRATEGY_TYPES[0]),
+  );
   const [time, setTime] = useState(nowIso());
 
   // Optional fields
@@ -50,7 +68,9 @@ export default function ActionNewPage() {
   const [stopLoss, setStopLoss] = useState("");
   const [takeProfit, setTakeProfit] = useState("");
   const [confidence, setConfidence] = useState("");
-  const [notes, setNotes] = useState("");
+  const [notes, setNotes] = useState(
+    conversationId ? "Recorded from a Discuss conversation." : "",
+  );
   const [tags, setTags] = useState("");
 
   // UI state
@@ -430,5 +450,13 @@ export default function ActionNewPage() {
         </div>
       </form>
     </div>
+  );
+}
+
+export default function ActionNewPage() {
+  return (
+    <Suspense fallback={<div style={{ padding: "1.5rem" }}>Loading…</div>}>
+      <ActionNewForm />
+    </Suspense>
   );
 }
