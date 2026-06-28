@@ -23,6 +23,9 @@ import {
   type DecisionContext,
   type JournalForAI,
   type ReviewForAI,
+  type ConversationForAI,
+  type DistillContext,
+  type KnowledgeDistillationResult,
 } from "./provider";
 import { FallbackProvider } from "./fallback";
 import { z } from "zod";
@@ -226,5 +229,15 @@ export class AnthropicProvider implements AIProvider {
     } catch {
       return this.fallback.summarizeJournal(entry);
     }
+  }
+
+  // Story 3.2 implements the Claude path (buildDistillPrompt + DistillResultSchema
+  // validation, delegating to the fallback on error). For now, delegate so the
+  // interface is satisfied and offline behavior is identical.
+  async distillConversation(
+    conversation: ConversationForAI,
+    existingContext: DistillContext,
+  ): Promise<KnowledgeDistillationResult> {
+    return this.fallback.distillConversation(conversation, existingContext);
   }
 }

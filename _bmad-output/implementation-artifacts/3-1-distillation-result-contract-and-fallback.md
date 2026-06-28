@@ -1,6 +1,9 @@
+---
+baseline_commit: 013cc0b6546c545a77d1ab696bd68ccc0da4c450
+---
 # Story 3.1: KnowledgeDistillationResult contract + FallbackProvider.distillConversation
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -30,19 +33,19 @@ so that knowledge distillation works fully offline and every consumer (Anthropic
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Types + Zod contract** (AC1, AC2)
-  - [ ] In `lib/ai/provider.ts`, add the `*Draft`, `LinkSuggestion`, `UpdateSuggestion` types and the `KnowledgeDistillationResult` type.
-  - [ ] Add `DistillResultSchema` (Zod) validating that exact shape; export both.
-  - [ ] Add `ConversationForAI` (`{ id?: string; title?: string | null; messages: { role: string; content: string }[] }`) and `DistillContext` (`{ relatedInsights: { id: string; title: string; content: string }[]; relatedActions?: …; relatedReviews?: …; relatedSkills?: …; relatedPatterns?: … }`) input types.
-- [ ] **Task 2 — Interface method** (AC3, AC8)
-  - [ ] Add `distillConversation(conversation: ConversationForAI, existingContext: DistillContext): Promise<KnowledgeDistillationResult>` to `AIProvider`.
-  - [ ] Add a stub `distillConversation` to `AnthropicProvider` that delegates to `this.fallback.distillConversation(...)` (Story 3.2 implements the real Claude path). It must compile and keep tsc at 0.
-- [ ] **Task 3 — Fallback implementation** (AC4, AC5, AC6, AC7)
-  - [ ] Implement `FallbackProvider.distillConversation`: build `conversationSummary` (e.g. first user message, trimmed); extract candidate insights from substantive user messages (length/keyword heuristic, conservative); set `source: "CONVERSATION"`; dedup against `existingContext.relatedInsights`; return schema-valid empties for the rest.
-  - [ ] Guarantee schema validity (optionally `DistillResultSchema.parse(...)` the assembled object before returning).
-- [ ] **Task 4 — Tests** (AC4–AC7)
-  - [ ] `tests/ai/distill.test.ts`: substantive reflection → ≥1 insight + non-empty summary + schema-valid; low-signal → empty insights; dedup skips a near-duplicate of a `relatedInsights` entry; no buy/sell/price strings in output.
-- [ ] **Task 5 — Verify**: `npm test`, `npx tsc --noEmit`, commit.
+- [x] **Task 1 — Types + Zod contract** (AC1, AC2)
+  - [x] In `lib/ai/provider.ts`, add the `*Draft`, `LinkSuggestion`, `UpdateSuggestion` types and the `KnowledgeDistillationResult` type.
+  - [x] Add `DistillResultSchema` (Zod) validating that exact shape; export both.
+  - [x] Add `ConversationForAI` (`{ id?: string; title?: string | null; messages: { role: string; content: string }[] }`) and `DistillContext` (`{ relatedInsights: { id: string; title: string; content: string }[]; relatedActions?: …; relatedReviews?: …; relatedSkills?: …; relatedPatterns?: … }`) input types.
+- [x] **Task 2 — Interface method** (AC3, AC8)
+  - [x] Add `distillConversation(conversation: ConversationForAI, existingContext: DistillContext): Promise<KnowledgeDistillationResult>` to `AIProvider`.
+  - [x] Add a stub `distillConversation` to `AnthropicProvider` that delegates to `this.fallback.distillConversation(...)` (Story 3.2 implements the real Claude path). It must compile and keep tsc at 0.
+- [x] **Task 3 — Fallback implementation** (AC4, AC5, AC6, AC7)
+  - [x] Implement `FallbackProvider.distillConversation`: build `conversationSummary` (e.g. first user message, trimmed); extract candidate insights from substantive user messages (length/keyword heuristic, conservative); set `source: "CONVERSATION"`; dedup against `existingContext.relatedInsights`; return schema-valid empties for the rest.
+  - [x] Guarantee schema validity (optionally `DistillResultSchema.parse(...)` the assembled object before returning).
+- [x] **Task 4 — Tests** (AC4–AC7)
+  - [x] `tests/ai/distill.test.ts`: substantive reflection → ≥1 insight + non-empty summary + schema-valid; low-signal → empty insights; dedup skips a near-duplicate of a `relatedInsights` entry; no buy/sell/price strings in output.
+- [x] **Task 5 — Verify**: `npm test`, `npx tsc --noEmit`, commit.
 
 ## Dev Notes
 
@@ -85,8 +88,20 @@ so that knowledge distillation works fully offline and every consumer (Anthropic
 
 ### Agent Model Used
 
+claude-opus-4-8 (bmad-dev-story)
+
 ### Debug Log References
 
 ### Completion Notes List
 
+- AD-11 contract added to lib/ai/provider.ts: KnowledgeDistillationResult + DistillResultSchema + the *Draft/LinkSuggestion/UpdateSuggestion types + ConversationForAI/DistillContext. (SkillDraftCandidate used for the skills array to avoid clashing with the existing lib/types `SkillDraft` Zod; documented.)
+- AIProvider gains distillConversation as the 7th method; AnthropicProvider stub delegates to the fallback (Story 3.2 fills the Claude path).
+- FallbackProvider.distillConversation: deterministic, schema-validated (DistillResultSchema.parse before return), conservative (>=80-char user messages only, capped at 3), source=CONVERSATION, dedup via 40-char normalized title key vs existingContext.relatedInsights; empties for all other candidate types + suggestedLinks + updatesToExistingKnowledge.
+- Tests: tests/ai/distill.test.ts (4) — schema-valid + >=1 insight on a reflection; empty on low-signal; dedup skip; no buy/sell strings. tsc 0; full suite 222/222.
+
 ### File List
+
+- M lib/ai/provider.ts
+- M lib/ai/fallback.ts
+- M lib/ai/anthropic.ts
+- A tests/ai/distill.test.ts

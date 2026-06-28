@@ -128,6 +128,165 @@ export const ReportSchema = z.object({
 });
 
 // ---------------------------------------------------------------------------
+// Knowledge distillation contract (AD-11) — the SINGLE shared shape returned by
+// BOTH providers and consumed by the distill API + review UI. Each *Draft
+// carries (at least) the target entity's input-Zod fields so an accepted draft
+// validates without remapping.
+// ---------------------------------------------------------------------------
+
+export interface InsightDraft {
+  title: string;
+  content: string;
+  source?: string; // defaults to "CONVERSATION" at accept time
+  confidence?: number;
+  tags?: string[];
+}
+export interface SkillDraftCandidate {
+  name: string;
+  market?: string;
+  strategyType?: string;
+  scenario?: string;
+  executionRule?: string;
+  riskWarning?: string;
+  invalidationCondition?: string;
+  confidence?: number;
+}
+export interface JournalDraft {
+  title: string;
+  marketView?: string;
+  macroThoughts?: string;
+  sectorThoughts?: string;
+  mistakesThisWeek?: string;
+  lessonsThisWeek?: string;
+  newIdeas?: string;
+}
+export interface MistakePatternDraft {
+  key: string;
+  name: string;
+  description: string;
+  severity: "LOW" | "MEDIUM" | "HIGH";
+}
+export interface ActionDraft {
+  assetName?: string;
+  market?: string;
+  actionType?: string;
+  strategyType?: string;
+  time?: string;
+  reason?: string;
+  [key: string]: unknown;
+}
+export interface ReviewDraft {
+  actionId?: string;
+  score?: number;
+  lesson?: string;
+  whatWentWrong?: string;
+  [key: string]: unknown;
+}
+export interface LinkSuggestion {
+  sourceType: string;
+  sourceId: string;
+  targetType: string;
+  targetId: string;
+  reason: string;
+}
+export interface UpdateSuggestion {
+  targetType: "INSIGHT" | "SKILL" | "PRINCIPLE" | "MISTAKE_PATTERN";
+  targetId: string;
+  updateType: "APPEND" | "REVISE" | "DEPRECATE" | "CONFIRM";
+  proposedChange: string;
+  reason: string;
+}
+
+export interface KnowledgeDistillationResult {
+  conversationSummary: string;
+  insights: InsightDraft[];
+  skills: SkillDraftCandidate[];
+  journals: JournalDraft[];
+  mistakePatterns: MistakePatternDraft[];
+  actions: ActionDraft[];
+  reviews: ReviewDraft[];
+  suggestedLinks: LinkSuggestion[];
+  updatesToExistingKnowledge: UpdateSuggestion[];
+}
+
+export const DistillResultSchema = z.object({
+  conversationSummary: z.string(),
+  insights: z.array(
+    z.object({
+      title: z.string(),
+      content: z.string(),
+      source: z.string().optional(),
+      confidence: z.number().int().min(1).max(5).optional(),
+      tags: z.array(z.string()).optional(),
+    }),
+  ),
+  skills: z.array(
+    z.object({
+      name: z.string(),
+      market: z.string().optional(),
+      strategyType: z.string().optional(),
+      scenario: z.string().optional(),
+      executionRule: z.string().optional(),
+      riskWarning: z.string().optional(),
+      invalidationCondition: z.string().optional(),
+      confidence: z.number().int().min(1).max(5).optional(),
+    }),
+  ),
+  journals: z.array(
+    z.object({
+      title: z.string(),
+      marketView: z.string().optional(),
+      macroThoughts: z.string().optional(),
+      sectorThoughts: z.string().optional(),
+      mistakesThisWeek: z.string().optional(),
+      lessonsThisWeek: z.string().optional(),
+      newIdeas: z.string().optional(),
+    }),
+  ),
+  mistakePatterns: z.array(
+    z.object({
+      key: z.string(),
+      name: z.string(),
+      description: z.string(),
+      severity: z.enum(["LOW", "MEDIUM", "HIGH"]),
+    }),
+  ),
+  actions: z.array(z.object({}).passthrough()),
+  reviews: z.array(z.object({}).passthrough()),
+  suggestedLinks: z.array(
+    z.object({
+      sourceType: z.string(),
+      sourceId: z.string(),
+      targetType: z.string(),
+      targetId: z.string(),
+      reason: z.string(),
+    }),
+  ),
+  updatesToExistingKnowledge: z.array(
+    z.object({
+      targetType: z.enum(["INSIGHT", "SKILL", "PRINCIPLE", "MISTAKE_PATTERN"]),
+      targetId: z.string(),
+      updateType: z.enum(["APPEND", "REVISE", "DEPRECATE", "CONFIRM"]),
+      proposedChange: z.string(),
+      reason: z.string(),
+    }),
+  ),
+});
+
+export interface ConversationForAI {
+  id?: string;
+  title?: string | null;
+  messages: { role: string; content: string }[];
+}
+export interface DistillContext {
+  relatedInsights: { id: string; title: string; content: string }[];
+  relatedActions?: ScoredAction[];
+  relatedReviews?: { id: string; [key: string]: unknown }[];
+  relatedSkills?: ScoredSkill[];
+  relatedPatterns?: { id: string; key: string; name: string }[];
+}
+
+// ---------------------------------------------------------------------------
 // AIProvider interface
 // ---------------------------------------------------------------------------
 
@@ -170,4 +329,9 @@ export interface AIProvider {
       relatedActionIds: string[];
     }[]
   >;
+
+  distillConversation(
+    conversation: ConversationForAI,
+    existingContext: DistillContext,
+  ): Promise<KnowledgeDistillationResult>;
 }
