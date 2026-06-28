@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { postJSON } from "@/lib/client";
 import { Card } from "@/app/components/Card";
+import { MARKETS, STRATEGY_TYPES } from "@/lib/types";
 
 interface InsightDraft {
   title: string;
@@ -12,9 +13,16 @@ interface InsightDraft {
 }
 interface SkillCandidate {
   name: string;
+  market?: string;
+  strategyType?: string;
   scenario?: string;
   executionRule?: string;
 }
+
+const validMarket = (v?: string) =>
+  v && (MARKETS as readonly string[]).includes(v) ? v : "OTHER";
+const validStrategy = (v?: string) =>
+  v && (STRATEGY_TYPES as readonly string[]).includes(v) ? v : "OTHER";
 interface JournalDraft {
   title: string;
   marketView?: string;
@@ -171,8 +179,8 @@ export default function DistillPanel({
               onAccept={async () => {
                 await postJSON("/api/skills", {
                   name: s.name,
-                  market: "OTHER",
-                  strategyType: "OTHER",
+                  market: validMarket(s.market),
+                  strategyType: validStrategy(s.strategyType),
                   scenario: s.scenario,
                   executionRule: s.executionRule,
                   relatedCaseIds: [],
@@ -274,7 +282,7 @@ export default function DistillPanel({
                     {u.updateType}: {u.proposedChange}{" "}
                     {href && (
                       <Link href={href} style={{ color: "var(--accent)" }}>
-                        apply on target →
+                        view on target →
                       </Link>
                     )}
                   </p>

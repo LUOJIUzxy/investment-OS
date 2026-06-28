@@ -124,4 +124,18 @@ describe("conversations API", () => {
     const callArgs = mockCreate.mock.calls[0][0];
     expect(callArgs.system).toBe(SYSTEM_TONE);
   });
+
+  it("returns 502 chat_failed (not 500) when the model errors, keeping the user message", async () => {
+    process.env.ANTHROPIC_API_KEY = "test-key";
+    mockCreate.mockRejectedValue(new Error("model down"));
+    const convo = await (await createPOST(jsonReq("POST", {}))).json();
+    const res = await messagesPOST(
+      jsonReq("POST", { content: "a reflection" }),
+      params(convo.id),
+    );
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toBe("chat_failed");
+    // The user message persists; no assistant message was added.
+    expect(await prisma.conversationMessage.count()).toBe(1);
+  });
 });

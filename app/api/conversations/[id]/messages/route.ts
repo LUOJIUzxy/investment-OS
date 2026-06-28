@@ -45,7 +45,13 @@ export async function POST(
 
   await appendMessage(id, { role: "USER", content: raw.content });
   const history = await listMessages(id);
-  const reply = await chatReply(history);
+  let reply: string;
+  try {
+    reply = await chatReply(history);
+  } catch (err) {
+    console.error("[chat] reply failed:", err);
+    return Response.json({ error: "chat_failed" }, { status: 502 });
+  }
   const assistant = await appendMessage(id, {
     role: "ASSISTANT",
     content: reply,

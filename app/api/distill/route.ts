@@ -29,26 +29,34 @@ export async function POST(req: Request) {
   const convo = await getConversation(raw.conversationId);
   if (!convo) return Response.json({ error: "Not found" }, { status: 404 });
 
-  const allMessages = await listMessages(raw.conversationId);
-  const truncated = allMessages.length > DISTILL_MESSAGE_WINDOW;
-  const windowMessages = truncated
-    ? allMessages.slice(-DISTILL_MESSAGE_WINDOW)
-    : allMessages;
+  try {
+    const allMessages = await listMessages(raw.conversationId);
+    const truncated = allMessages.length > DISTILL_MESSAGE_WINDOW;
+    const windowMessages = truncated
+      ? allMessages.slice(-DISTILL_MESSAGE_WINDOW)
+      : allMessages;
 
-  const conversation = {
-    id: convo.id,
-    title: convo.title,
-    messages: windowMessages.map((m) => ({ role: m.role, content: m.content })),
-  };
-  const seedText = windowMessages
-    .filter((m) => m.role === "USER")
-    .map((m) => m.content)
-    .join(" ")
-    .slice(0, 500);
-  const relatedInsights = await findRelatedInsights({ q: seedText });
+    const conversation = {
+      id: convo.id,
+      title: convo.title,
+      messages: windowMessages.map((m) => ({
+        role: m.role,
+        content: m.content,
+      })),
+    };
+    const seedText = windowMessages
+      .filter((m) => m.role === "USER")
+      .map((m) => m.content)
+      .join(" ")
+      .slice(0, 500);
+    const relatedInsights = await findRelatedInsights({ q: seedText });
 
-  const result = await getProvider().distillConversation(conversation, {
-    relatedInsights,
-  });
-  return Response.json({ ...result, truncated });
+    const result = await getProvider().distillConversation(conversation, {
+      relatedInsights,
+    });
+    return Response.json({ ...result, truncated });
+  } catch (err) {
+    console.error("[distill] failed:", err);
+    return Response.json({ error: "Distillation failed" }, { status: 500 });
+  }
 }
