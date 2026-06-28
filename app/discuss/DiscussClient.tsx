@@ -17,6 +17,18 @@ interface Message {
   createdAt: string;
 }
 
+/** Turn a chat API error code into a clear, actionable message for the user. */
+function chatErrorMessage(code: string): string {
+  switch (code) {
+    case "api_key_required":
+      return "Chat needs an Anthropic API key. Add ANTHROPIC_API_KEY to .env and restart the dev server.";
+    case "chat_failed":
+      return "The coach couldn't respond. Check your Anthropic credit balance, and restart the dev server if you recently changed your API key.";
+    default:
+      return code || "Send failed.";
+  }
+}
+
 export default function DiscussClient({
   chatEnabled,
 }: {
@@ -100,11 +112,7 @@ export default function DiscussClient({
       loadConversations(); // the first message may have set the title
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Send failed";
-      setError(
-        msg === "api_key_required"
-          ? "Set ANTHROPIC_API_KEY to chat with the coach."
-          : msg,
-      );
+      setError(chatErrorMessage(msg));
     } finally {
       setSending(false);
     }

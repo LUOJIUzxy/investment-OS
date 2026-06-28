@@ -93,4 +93,34 @@ describe("DiscussClient", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("I keep chasing breakouts")).toBeInTheDocument();
   });
+
+  it("shows a clear, actionable message when the chat call fails", async () => {
+    mockFetch.mockImplementation((url: string, opts?: { method?: string }) => {
+      const method = opts?.method ?? "GET";
+      if (url.endsWith("/messages") && method === "POST") {
+        return ok({ error: "chat_failed" }, 502);
+      }
+      if (url.endsWith("/messages")) {
+        return ok([
+          {
+            id: "m0",
+            role: "ASSISTANT",
+            content: "Earlier reply",
+            createdAt: "",
+          },
+        ]);
+      }
+      return ok([{ id: "c1", title: "Thread", updatedAt: "2026-01-01" }]);
+    });
+    render(<DiscussClient chatEnabled={true} />);
+    fireEvent.click(await screen.findByText("Thread"));
+    await screen.findByText("Earlier reply");
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "a reflection" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(
+      await screen.findByText(/check your anthropic credit balance/i),
+    ).toBeInTheDocument();
+  });
 });
