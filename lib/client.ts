@@ -34,3 +34,8 @@ export async function patchJSON<T>(url: string, body: unknown): Promise<T> {
   });
   return handleResponse<T>(res);
 }
+
+export async function deleteJSON<T>(url: string): Promise<T> {
+  const res = await fetch(url, { method: "DELETE" });
+  return handleResponse<T>(res);
+}
