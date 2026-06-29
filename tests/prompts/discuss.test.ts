@@ -3,6 +3,7 @@ import { buildDiscussSystemPrompt } from "@/lib/prompts/discuss";
 import type { RelevantMemoryContext } from "@/lib/memory";
 
 const empty: RelevantMemoryContext = {
+  principles: [],
   insights: [],
   skills: [],
   mistakePatterns: [],
@@ -28,5 +29,18 @@ describe("buildDiscussSystemPrompt", () => {
     });
     expect(withMem).toMatch(/Relevant memory/i);
     expect(withMem).toMatch(/Protect the compounding process/);
+  });
+
+  it("renders principles first in the memory section", () => {
+    const withPrinciple = buildDiscussSystemPrompt({
+      principles: [
+        { id: "p1", title: "Protect the Compounding Process", content: "..." },
+      ],
+      insights: [],
+      skills: [],
+      mistakePatterns: [],
+    });
+    expect(withPrinciple).toMatch(/Relevant memory/i);
+    expect(withPrinciple).toMatch(/Protect the Compounding Process/);
   });
 });

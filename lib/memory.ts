@@ -6,6 +6,7 @@
 import { prisma } from "@/lib/storage/prisma";
 
 export interface RelevantMemoryContext {
+  principles: { id: string; title: string; content: string }[];
   insights: { id: string; title: string; content: string }[];
   skills: {
     id: string;
@@ -61,13 +62,24 @@ export async function retrieveRelevantMemory(input: {
   const limit = input.limit ?? 3;
   const tokens = tokenize(input.latestUserMessage);
 
-  const [insights, skills, patterns] = await Promise.all([
+  const [principles, insights, skills, patterns] = await Promise.all([
+    prisma.investmentPrinciple.findMany({ orderBy: { updatedAt: "desc" } }),
     prisma.investmentInsight.findMany({ orderBy: { updatedAt: "desc" } }),
     prisma.investmentSkill.findMany({ orderBy: { updatedAt: "desc" } }),
     prisma.mistakePattern.findMany({ orderBy: { updatedAt: "desc" } }),
   ]);
 
   return {
+    principles: rank(
+      principles,
+      tokens,
+      (p) => [p.title, p.content],
+      limit,
+    ).map((p) => ({
+      id: p.id,
+      title: p.title,
+      content: p.content,
+    })),
     insights: rank(insights, tokens, (i) => [i.title, i.content], limit).map(
       (i) => ({
         id: i.id,
