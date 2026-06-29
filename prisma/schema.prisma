@@ -86,6 +86,8 @@ model InvestmentSkill {
   invalidationCondition String?
   relatedCaseIds        String            @default("[]")
   confidence            Int?
+  confidenceScore       Int?     // 0-100 (V1.2 knowledge confidence; distinct from legacy 1-5 `confidence`)
+  confidenceReason      String?
   version               Int               @default(1)
   previousVersionId     String?
   previousVersion       InvestmentSkill?  @relation("SkillVersions", fields: [previousVersionId], references: [id])
@@ -139,6 +141,8 @@ model MistakePattern {
   occurrenceCount  Int                @default(0)
   cumulativeImpact Float              @default(0)
   lastSeen         DateTime?
+  confidenceScore  Int?     // 0-100 (V1.2 knowledge confidence; distinct from legacy 1-5 `confidence`)
+  confidenceReason String?
   relatedActions   InvestmentAction[] @relation("ActionPatterns")
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
@@ -185,6 +189,8 @@ model InvestmentInsight {
   source                 String // CONVERSATION | TRADE_REVIEW | JOURNAL | READING | MARKET_OBSERVATION | MANUAL
   status                 String   @default("DRAFT") // DRAFT | GROWING | CONFIRMED | DEPRECATED
   confidence             Int?
+  confidenceScore        Int?     // 0-100 (V1.2 knowledge confidence; distinct from legacy 1-5 `confidence`)
+  confidenceReason       String?
   tags                   Tag[]    @relation("InsightTags")
   relatedActionIds       String   @default("[]")
   relatedReviewIds       String   @default("[]")
