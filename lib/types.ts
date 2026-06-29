@@ -182,3 +182,24 @@ export const InsightInput = z.object({
   relatedConversationIds: z.array(z.string()).optional(),
 });
 export type InsightInputT = z.infer<typeof InsightInput>;
+
+// --- V1.2: InvestmentPrinciple ---
+
+export const PRINCIPLE_STATUSES = [
+  "DRAFT",
+  "GROWING",
+  "CONFIRMED",
+  "DEPRECATED",
+] as const;
+export type PrincipleStatus = (typeof PRINCIPLE_STATUSES)[number];
+
+export const PrincipleInput = z.object({
+  title: z.string().min(1),
+  content: z.string().min(1),
+  status: z.enum(PRINCIPLE_STATUSES).default("DRAFT"),
+  confidenceScore: z.number().int().min(0).max(100).optional(),
+  confidenceReason: z.string().optional(),
+  relatedInsightIds: z.array(z.string()).optional(),
+  relatedSkillIds: z.array(z.string()).optional(),
+});
+export type PrincipleInputT = z.infer<typeof PrincipleInput>;
