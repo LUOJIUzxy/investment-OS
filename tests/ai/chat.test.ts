@@ -11,6 +11,7 @@ import { chatReply } from "@/lib/ai/chat";
 import type { RelevantMemoryContext } from "@/lib/memory";
 
 const emptyMem: RelevantMemoryContext = {
+  principles: [],
   insights: [],
   skills: [],
   mistakePatterns: [],

@@ -1,9 +1,11 @@
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import { prisma } from "@/lib/storage/prisma";
 import { createInsight } from "@/lib/storage/insights";
+import { createPrinciple } from "@/lib/storage/principles";
 import { retrieveRelevantMemory } from "@/lib/memory";
 
 beforeEach(async () => {
+  await prisma.investmentPrinciple.deleteMany();
   await prisma.investmentInsight.deleteMany();
   await prisma.mistakePattern.deleteMany();
   await prisma.tag.deleteMany();
@@ -57,7 +59,24 @@ describe("retrieveRelevantMemory", () => {
     const mem = await retrieveRelevantMemory({
       latestUserMessage: "zzz unrelated text",
     });
+    expect(mem.principles).toEqual([]);
     expect(mem.insights).toEqual([]);
     expect(mem.mistakePatterns).toEqual([]);
+  });
+
+  it("surfaces keyword-matching principles", async () => {
+    await createPrinciple({
+      title: "Protect the Compounding Process",
+      content:
+        "A speculative bet can interrupt compounding and reset the game.",
+      status: "CONFIRMED",
+    });
+    const mem = await retrieveRelevantMemory({
+      latestUserMessage:
+        "tempted by a speculative bet that could interrupt my compounding",
+    });
+    expect(mem.principles.map((p) => p.title)).toContain(
+      "Protect the Compounding Process",
+    );
   });
 });

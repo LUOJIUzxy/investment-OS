@@ -3,6 +3,25 @@ import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 
 async function main() {
+  // Principle seed — independent idempotency so it lands on a fresh OR already-seeded dev DB.
+  const principleCount = await prisma.investmentPrinciple.count();
+  if (principleCount === 0) {
+    await prisma.investmentPrinciple.create({
+      data: {
+        title: "Protect the Compounding Process",
+        content:
+          "Long-term wealth depends on the continuity of a disciplined process. One speculative, gambling-like decision can interrupt compounding and reset the game. Before any decision that feels speculative, ask whether it preserves or interrupts the compounding process.",
+        status: "CONFIRMED",
+        confidenceScore: 80,
+        confidenceReason:
+          "Recurring across reflections; the user's central guardrail.",
+      },
+    });
+    console.log(
+      "Seed: InvestmentPrinciple 'Protect the Compounding Process' created.",
+    );
+  }
+
   // Idempotent: skip if any action already exists
   const count = await prisma.investmentAction.count();
   if (count > 0) {

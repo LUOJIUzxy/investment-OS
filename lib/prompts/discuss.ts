@@ -29,6 +29,7 @@ Respond in natural prose. Do not output JSON.`;
 
 function renderMemory(m: RelevantMemoryContext): string {
   const lines: string[] = [];
+  for (const p of m.principles) lines.push(`- Principle: ${p.title}`);
   for (const i of m.insights) lines.push(`- Insight: ${i.title}`);
   for (const s of m.skills) lines.push(`- Skill: ${s.name}`);
   for (const p of m.mistakePatterns) lines.push(`- Mistake pattern: ${p.name}`);
