@@ -5,6 +5,7 @@ import {
 } from "@/lib/storage/conversations";
 import { readJsonBody } from "@/lib/api/json";
 import { chatReply } from "@/lib/ai/chat";
+import { retrieveRelevantMemory } from "@/lib/memory";
 
 /**
  * POST /api/conversations/[id]/messages
@@ -47,7 +48,11 @@ export async function POST(
   const history = await listMessages(id);
   let reply: string;
   try {
-    reply = await chatReply(history);
+    const memory = await retrieveRelevantMemory({
+      conversationId: id,
+      latestUserMessage: raw.content,
+    });
+    reply = await chatReply(history, memory);
   } catch (err) {
     console.error("[chat] reply failed:", err);
     return Response.json({ error: "chat_failed" }, { status: 502 });
