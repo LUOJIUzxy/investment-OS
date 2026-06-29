@@ -12,12 +12,8 @@ import type { RelevantMemoryContext } from "@/lib/memory";
 
 const emptyMem: RelevantMemoryContext = {
   insights: [],
-  principles: [],
   skills: [],
   mistakePatterns: [],
-  actions: [],
-  reviews: [],
-  conversations: [],
 };
 
 beforeEach(() => {

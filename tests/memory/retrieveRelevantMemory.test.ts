@@ -36,7 +36,6 @@ describe("retrieveRelevantMemory", () => {
     const titles = mem.insights.map((i) => i.title);
     expect(titles).toContain("Protect the compounding process");
     expect(titles).not.toContain("Cash buffer for drawdowns");
-    expect(mem.principles).toEqual([]);
   });
 
   it("surfaces mistake patterns by keyword", async () => {
@@ -60,6 +59,5 @@ describe("retrieveRelevantMemory", () => {
     });
     expect(mem.insights).toEqual([]);
     expect(mem.mistakePatterns).toEqual([]);
-    expect(mem.conversations).toEqual([]);
   });
 });

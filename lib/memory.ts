@@ -7,7 +7,6 @@ import { prisma } from "@/lib/storage/prisma";
 
 export interface RelevantMemoryContext {
   insights: { id: string; title: string; content: string }[];
-  principles: never[]; // V1.2: Principle model not yet defined — always []
   skills: {
     id: string;
     name: string;
@@ -20,13 +19,6 @@ export interface RelevantMemoryContext {
     name: string;
     description: string | null;
   }[];
-  actions: { id: string; assetName: string | null; reason: string | null }[];
-  reviews: {
-    id: string;
-    lesson: string | null;
-    whatWentWrong: string | null;
-  }[];
-  conversations: { id: string; title: string | null; summary: string | null }[];
 }
 
 function tokenize(text: string | null | undefined): string[] {
@@ -69,25 +61,11 @@ export async function retrieveRelevantMemory(input: {
   const limit = input.limit ?? 3;
   const tokens = tokenize(input.latestUserMessage);
 
-  const [insights, skills, patterns, actions, reviews, conversations] =
-    await Promise.all([
-      prisma.investmentInsight.findMany({ orderBy: { updatedAt: "desc" } }),
-      prisma.investmentSkill.findMany({ orderBy: { updatedAt: "desc" } }),
-      prisma.mistakePattern.findMany({ orderBy: { updatedAt: "desc" } }),
-      prisma.investmentAction.findMany({
-        include: { asset: true },
-        orderBy: { createdAt: "desc" },
-        take: 100,
-      }),
-      prisma.investmentReview.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 100,
-      }),
-      prisma.conversation.findMany({
-        orderBy: { updatedAt: "desc" },
-        take: 100,
-      }),
-    ]);
+  const [insights, skills, patterns] = await Promise.all([
+    prisma.investmentInsight.findMany({ orderBy: { updatedAt: "desc" } }),
+    prisma.investmentSkill.findMany({ orderBy: { updatedAt: "desc" } }),
+    prisma.mistakePattern.findMany({ orderBy: { updatedAt: "desc" } }),
+  ]);
 
   return {
     insights: rank(insights, tokens, (i) => [i.title, i.content], limit).map(
@@ -97,7 +75,6 @@ export async function retrieveRelevantMemory(input: {
         content: i.content,
       }),
     ),
-    principles: [], // V1.2: Principle model not yet defined
     skills: rank(
       skills,
       tokens,
@@ -120,31 +97,5 @@ export async function retrieveRelevantMemory(input: {
       name: p.name,
       description: p.description,
     })),
-    actions: rank(
-      actions,
-      tokens,
-      (a) => [a.asset.name, a.reason, a.marketContext],
-      limit,
-    ).map((a) => ({
-      id: a.id,
-      assetName: a.asset.name,
-      reason: a.reason,
-    })),
-    reviews: rank(
-      reviews,
-      tokens,
-      (r) => [r.lesson, r.whatWentWrong],
-      limit,
-    ).map((r) => ({
-      id: r.id,
-      lesson: r.lesson,
-      whatWentWrong: r.whatWentWrong,
-    })),
-    conversations: rank(
-      conversations.filter((c) => c.id !== input.conversationId), // exclude the active thread
-      tokens,
-      (c) => [c.title, c.summary],
-      limit,
-    ).map((c) => ({ id: c.id, title: c.title, summary: c.summary })),
   };
 }

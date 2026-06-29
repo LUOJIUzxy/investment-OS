@@ -46,12 +46,21 @@ export async function POST(
 
   await appendMessage(id, { role: "USER", content: raw.content });
   const history = await listMessages(id);
-  let reply: string;
+  let memory;
   try {
-    const memory = await retrieveRelevantMemory({
+    memory = await retrieveRelevantMemory({
       conversationId: id,
       latestUserMessage: raw.content,
     });
+  } catch (err) {
+    console.error(
+      "[messages] memory retrieval failed (continuing without memory):",
+      err,
+    );
+    memory = undefined; // chatReply falls back to EMPTY_MEMORY
+  }
+  let reply: string;
+  try {
     reply = await chatReply(history, memory);
   } catch (err) {
     console.error("[chat] reply failed:", err);
