@@ -4,12 +4,8 @@ import type { RelevantMemoryContext } from "@/lib/memory";
 
 const empty: RelevantMemoryContext = {
   insights: [],
-  principles: [],
   skills: [],
   mistakePatterns: [],
-  actions: [],
-  reviews: [],
-  conversations: [],
 };
 
 describe("buildDiscussSystemPrompt", () => {

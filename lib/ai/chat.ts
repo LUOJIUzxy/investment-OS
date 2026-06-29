@@ -20,12 +20,8 @@ export interface ChatTurn {
 
 const EMPTY_MEMORY: RelevantMemoryContext = {
   insights: [],
-  principles: [],
   skills: [],
   mistakePatterns: [],
-  actions: [],
-  reviews: [],
-  conversations: [],
 };
 
 /**
