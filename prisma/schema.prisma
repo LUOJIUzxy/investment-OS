@@ -202,3 +202,19 @@ model InvestmentInsight {
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
 }
+
+// --- V1.2: InvestmentPrinciple (Knowledge layer) ---
+// Mirrors InvestmentInsight (AD-9 JSON-string relation arrays, status lifecycle).
+// No `source` (principles are distilled, not single-sourced) and no tags this slice.
+model InvestmentPrinciple {
+  id                String   @id @default(cuid())
+  title             String
+  content           String
+  status            String   @default("DRAFT") // DRAFT | GROWING | CONFIRMED | DEPRECATED
+  confidenceScore   Int?     // 0-100 (V1.2 knowledge confidence)
+  confidenceReason  String?
+  relatedInsightIds String   @default("[]")
+  relatedSkillIds   String   @default("[]")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
