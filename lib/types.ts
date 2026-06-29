@@ -171,6 +171,8 @@ export const InsightInput = z.object({
   source: z.enum(INSIGHT_SOURCES),
   status: z.enum(INSIGHT_STATUSES).default("DRAFT"),
   confidence: z.number().int().min(1).max(5).optional(),
+  confidenceScore: z.number().int().min(0).max(100).optional(),
+  confidenceReason: z.string().optional(),
   tags: z.array(z.string()).optional(),
   relatedActionIds: z.array(z.string()).optional(),
   relatedReviewIds: z.array(z.string()).optional(),
