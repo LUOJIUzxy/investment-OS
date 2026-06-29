@@ -19,7 +19,6 @@ import {
   DELETE as byIdDELETE,
 } from "@/app/api/conversations/[id]/route";
 import { POST as messagesPOST } from "@/app/api/conversations/[id]/messages/route";
-import { SYSTEM_TONE } from "@/lib/prompts/system";
 
 function jsonReq(method: string, body: unknown) {
   return new Request("http://localhost/api/conversations", {
@@ -119,10 +118,12 @@ describe("conversations API", () => {
     expect(assistant.role).toBe("ASSISTANT");
     expect(await prisma.conversationMessage.count()).toBe(2);
 
-    // The chat uses the shared coach system prompt (which encodes the
+    // The chat uses the discuss coach prompt (which encodes the
     // never-buy/sell / never-price-prediction constraints).
     const callArgs = mockCreate.mock.calls[0][0];
-    expect(callArgs.system).toBe(SYSTEM_TONE);
+    expect(callArgs.system).toMatch(/reflective coach/i);
+    expect(callArgs.system).toMatch(/never give direct buy or sell/i);
+    expect(callArgs.system).not.toMatch(/strict JSON/i);
   });
 
   it("returns 502 chat_failed (not 500) when the model errors, keeping the user message", async () => {
