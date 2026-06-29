@@ -25,11 +25,14 @@ export function getConversation(id: string) {
   return prisma.conversation.findUnique({ where: { id }, include });
 }
 
-/** Conversations most-recently-active first (AD-12 / FR-3). */
+/** Conversations most-recently-active first (AD-12 / FR-3).
+ * `id` is a deterministic tie-break: cuids sort in creation order, so two
+ * conversations whose `updatedAt` lands in the same millisecond still order
+ * stably (most-recently-created first) instead of flaking. */
 export function listConversations() {
   return prisma.conversation.findMany({
     include,
-    orderBy: { updatedAt: "desc" },
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
   });
 }
 
