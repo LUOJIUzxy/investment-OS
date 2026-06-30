@@ -62,11 +62,15 @@ export async function retrieveRelevantMemory(input: {
   const limit = input.limit ?? 3;
   const tokens = tokenize(input.latestUserMessage);
 
+  // `id` is a deterministic tie-break: rank() is a stable sort, so when two
+  // rows tie on keyword score the DB order decides — without it, same-millisecond
+  // `updatedAt` ties surface non-deterministically (cf. listConversations).
+  const order = [{ updatedAt: "desc" as const }, { id: "desc" as const }];
   const [principles, insights, skills, patterns] = await Promise.all([
-    prisma.investmentPrinciple.findMany({ orderBy: { updatedAt: "desc" } }),
-    prisma.investmentInsight.findMany({ orderBy: { updatedAt: "desc" } }),
-    prisma.investmentSkill.findMany({ orderBy: { updatedAt: "desc" } }),
-    prisma.mistakePattern.findMany({ orderBy: { updatedAt: "desc" } }),
+    prisma.investmentPrinciple.findMany({ orderBy: order }),
+    prisma.investmentInsight.findMany({ orderBy: order }),
+    prisma.investmentSkill.findMany({ orderBy: order }),
+    prisma.mistakePattern.findMany({ orderBy: order }),
   ]);
 
   return {

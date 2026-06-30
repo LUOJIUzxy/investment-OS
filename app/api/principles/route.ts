@@ -5,8 +5,10 @@ import { PrincipleInput } from "@/lib/types";
 /** GET /api/principles?status= */
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
+  // `|| undefined` (not `?? undefined`): a blank `?status=` is "no filter",
+  // not a filter for the empty-string status (which would match nothing).
   return Response.json(
-    await listPrinciples({ status: searchParams.get("status") ?? undefined }),
+    await listPrinciples({ status: searchParams.get("status") || undefined }),
   );
 }
 
