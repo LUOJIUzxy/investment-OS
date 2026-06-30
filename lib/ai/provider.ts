@@ -188,6 +188,8 @@ export interface LinkSuggestion {
   targetType: string;
   targetId: string;
   reason: string;
+  relationType?: string;
+  confidenceScore?: number;
 }
 export interface UpdateSuggestion {
   targetType: "INSIGHT" | "SKILL" | "PRINCIPLE" | "MISTAKE_PATTERN";
@@ -260,6 +262,8 @@ export const DistillResultSchema = z.object({
       targetType: z.string(),
       targetId: z.string(),
       reason: z.string(),
+      relationType: z.string().optional(),
+      confidenceScore: z.number().int().min(0).max(100).optional(),
     }),
   ),
   updatesToExistingKnowledge: z.array(
