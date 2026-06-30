@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { LEGAL_EDGES } from "@/lib/types";
 import type { KnowledgeLinkInputT } from "@/lib/types";
+import { parseIds } from "./json";
 
 const LEGAL = new Set<string>(LEGAL_EDGES);
 
@@ -209,4 +210,65 @@ export async function getRelatedKnowledge(
         n.neighborId.slice(0, 8),
     },
   }));
+}
+
+// (column name, target object type) for the arrays migrated this phase.
+const INSIGHT_ARRAYS: [string, string][] = [
+  ["relatedActionIds", "ACTION"],
+  ["relatedReviewIds", "REVIEW"],
+  ["relatedJournalIds", "JOURNAL"],
+  ["relatedSkillIds", "SKILL"],
+  ["relatedInsightIds", "INSIGHT"],
+  ["relatedConversationIds", "CONVERSATION"],
+  ["relatedPrincipleIds", "PRINCIPLE"],
+];
+const PRINCIPLE_ARRAYS: [string, string][] = [
+  ["relatedInsightIds", "INSIGHT"],
+  ["relatedSkillIds", "SKILL"],
+];
+
+/** Backfill the legacy AD-9 JSON-string relation arrays into RELATED_TO edges.
+ * Idempotent via createLink's unique-key short-circuit. Self-references (e.g. an
+ * insight listing its own id) are skipped by createLink's self-link guard. */
+export async function backfillKnowledgeLinks(): Promise<number> {
+  let created = 0;
+  const countBefore = await prisma.knowledgeLink.count();
+
+  const insights = await prisma.investmentInsight.findMany();
+  for (const row of insights) {
+    for (const [col, targetType] of INSIGHT_ARRAYS) {
+      for (const targetId of parseIds(
+        (row as Record<string, unknown>)[col] as string,
+      )) {
+        if (targetType === "INSIGHT" && targetId === row.id) continue; // skip self
+        await createLink({
+          sourceType: "INSIGHT",
+          sourceId: row.id,
+          targetType,
+          targetId,
+          relationType: "RELATED_TO",
+        });
+      }
+    }
+  }
+
+  const principles = await prisma.investmentPrinciple.findMany();
+  for (const row of principles) {
+    for (const [col, targetType] of PRINCIPLE_ARRAYS) {
+      for (const targetId of parseIds(
+        (row as Record<string, unknown>)[col] as string,
+      )) {
+        await createLink({
+          sourceType: "PRINCIPLE",
+          sourceId: row.id,
+          targetType,
+          targetId,
+          relationType: "RELATED_TO",
+        });
+      }
+    }
+  }
+
+  created = (await prisma.knowledgeLink.count()) - countBefore;
+  return created;
 }
