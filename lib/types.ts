@@ -203,3 +203,56 @@ export const PrincipleInput = z.object({
   relatedSkillIds: z.array(z.string()).optional(),
 });
 export type PrincipleInputT = z.infer<typeof PrincipleInput>;
+
+// --- V1.2 Phase 2: KnowledgeLink ---
+
+export const KNOWLEDGE_OBJECT_TYPES = [
+  "CONVERSATION",
+  "CONVERSATION_MESSAGE",
+  "ACTION",
+  "REVIEW",
+  "JOURNAL",
+  "INSIGHT",
+  "PRINCIPLE",
+  "SKILL",
+  "MISTAKE_PATTERN",
+  "DECISION_CHECK",
+] as const;
+export type KnowledgeObjectType = (typeof KNOWLEDGE_OBJECT_TYPES)[number];
+
+export const KNOWLEDGE_RELATION_TYPES = [
+  "PRODUCED",
+  "SUPPORTS",
+  "CONTRADICTS",
+  "IMPLEMENTS",
+  "VIOLATES",
+  "CONFIRMS",
+  "UPDATES",
+  "SUPERSEDES",
+  "RELATED_TO",
+  "DERIVED_FROM",
+  "MENTIONS",
+] as const;
+export type KnowledgeRelationType = (typeof KNOWLEDGE_RELATION_TYPES)[number];
+
+/** Legal `"SOURCE RELATION TARGET"` triples for SEMANTIC relations. RELATED_TO
+ * is the allow-list-exempt catch-all and is NOT listed here. Extend this const
+ * to add edges — no schema change needed. */
+export const LEGAL_EDGES = [
+  "CONVERSATION PRODUCED INSIGHT",
+  "INSIGHT SUPPORTS PRINCIPLE",
+  "SKILL IMPLEMENTS PRINCIPLE",
+  "ACTION VIOLATES SKILL",
+  "REVIEW CONFIRMS MISTAKE_PATTERN",
+] as const;
+
+export const KnowledgeLinkInput = z.object({
+  sourceType: z.enum(KNOWLEDGE_OBJECT_TYPES),
+  sourceId: z.string().min(1),
+  targetType: z.enum(KNOWLEDGE_OBJECT_TYPES),
+  targetId: z.string().min(1),
+  relationType: z.enum(KNOWLEDGE_RELATION_TYPES),
+  reason: z.string().optional(),
+  confidenceScore: z.number().int().min(0).max(100).optional(),
+});
+export type KnowledgeLinkInputT = z.infer<typeof KnowledgeLinkInput>;

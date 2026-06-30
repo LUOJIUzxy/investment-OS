@@ -218,3 +218,21 @@ model InvestmentPrinciple {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 }
+
+// --- V1.2 Phase 2: KnowledgeLink (generic typed edge; polymorphic, no FKs) ---
+model KnowledgeLink {
+  id           String   @id @default(cuid())
+  sourceType   String   // KNOWLEDGE_OBJECT_TYPES
+  sourceId     String
+  targetType   String
+  targetId     String
+  relationType String   // KNOWLEDGE_RELATION_TYPES
+  reason       String?
+  confidenceScore   Int?     // 0-100
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([sourceType, sourceId, targetType, targetId, relationType])
+  @@index([sourceType, sourceId])
+  @@index([targetType, targetId])
+}
