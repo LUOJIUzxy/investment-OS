@@ -1,13 +1,13 @@
 ---
-title: "Architecture Spine — Investment OS V1.1 (Discuss with Agent)"
+title: "Architecture Spine — Investment OS V1.1–V1.2 (Discuss, Knowledge System & Graph)"
 status: final
 created: 2026-06-28
-updated: 2026-06-28
+updated: 2026-06-30
 altitude: feature
-scope: "V1.1 conversation-first slice — adds Conversation/Message/Insight + chat + distillation to the existing app"
+scope: "V1.1 conversation-first slice (Conversation/Message/Insight + chat + distillation) extended with the V1.2 knowledge system: coach memory loop, InvestmentPrinciple, confidence scoring, and the KnowledgeLink graph"
 ---
 
-# Architecture Spine — Investment OS V1.1 (Discuss with Agent)
+# Architecture Spine — Investment OS V1.1–V1.2 (Discuss, Knowledge System & Graph)
 
 Brownfield feature slice. This spine **ratifies the existing app's conventions** (Inherited Invariants)
 and fixes only the **new invariants** V1.1 introduces. PRD:
@@ -132,6 +132,39 @@ out-of-repo title write.
 (offline-safe); an optional AI upgrade, when a key is set, goes through the same repo `update` path
 (no direct DB write elsewhere). User rename uses the repo `update`.
 
+## Invariants & Rules (new to V1.2 — knowledge system & graph)
+
+Phases: 1 (memory loop + confidence), 1.5 (InvestmentPrinciple), 2 (KnowledgeLink). `InvestmentPrinciple`, `InvestmentSkill`, and `MistakePattern` are **instances of AD-9** (same Prisma + `lib/storage` + `lib/types` Zod + JSON-string relation-array pattern); `AD-9`'s "`relatedPrincipleIds` reserved/empty until V1.2" is now **live**.
+
+### AD-13 — Two confidence scales, named distinctly
+
+**Binds:** every knowledge entity, `KnowledgeLink`, and the distillation drafts. **Prevents:** a 0–100 value being read as the legacy 1–5 scale (or vice-versa).
+**Rule:** The token **`confidence` always means the legacy 1–5 scale** (`InvestmentAction`, and the pre-existing `confidence` columns on Insight/Skill). The **V1.2 knowledge confidence is a separate field `confidenceScore`, always 0–100**, on `InvestmentInsight`, `InvestmentPrinciple`, `InvestmentSkill`, `MistakePattern`, and `KnowledgeLink`. Never name a 0–100 value `confidence`; never widen `confidence` to 0–100. Both may coexist on one row.
+
+### AD-14 — Coach chat prompt is separate from the JSON-extraction tone
+
+**Binds:** `lib/ai/chat.ts`, `lib/prompts/discuss.ts`, `lib/prompts/system.ts`. **Prevents:** free-form chat inheriting the "respond in strict JSON" constraint, and the extraction prompts drifting conversational.
+**Rule:** `/discuss` free-form chat builds its system prompt from **`buildDiscussSystemPrompt(memory)`** (prose; abstraction layers; **one** sharp core question, not a checklist; the AD-E no-buy/sell/no-price rules carried verbatim). **`SYSTEM_TONE` (strict-JSON) is reserved for the structured extraction prompts** (record/review/skill/decision/journal/distill) and must not be reused for chat. AD-B's fallback rule still holds for the _structured_ methods; chat stays key-gated per AD-5.
+
+### AD-15 — Memory loop: keyword retrieval behind a stable interface, retrieve only what is rendered
+
+**Binds:** `retrieveRelevantMemory`, `RelevantMemoryContext`, `buildDiscussSystemPrompt`. **Prevents:** wasted retrieval work (querying memory types nobody renders) and a hard-wired retrieval backend.
+**Rule:** Before a `/discuss` reply, **`retrieveRelevantMemory({ latestUserMessage, … })`** returns a `RelevantMemoryContext` containing **exactly the memory types the prompt renders** — currently insights, skills, mistake patterns, principles (principles rendered first). It is **keyword-based now, RAG-swappable behind the same interface** (mirrors AD-10's `findRelatedInsights`). Adding a retrieved type and rendering it move together; never retrieve a type the prompt drops.
+
+### AD-16 — KnowledgeLink is one generic, allow-list-validated, app-integrity edge table
+
+**Binds:** the `KnowledgeLink` model, `lib/storage/knowledgeLinks.ts`, **every** node delete path, and every link writer (distillation, backfill, future callers). **Prevents:** per-pair table sprawl, illegal/nonsense edges, dangling edges with no FK to catch them, and divergent write paths that bypass validation.
+**Rule:**
+(a) **All cross-entity edges live in one polymorphic `KnowledgeLink` table** (`sourceType/Id → relationType → targetType/Id`, `reason?`, `confidenceScore?`). Adding a node type (`KNOWLEDGE_OBJECT_TYPES`) or relation type (`KNOWLEDGE_RELATION_TYPES`) is an **enum-const edit, never a schema change**.
+(b) **All writes go through `createLink`**, which enforces the **`LEGAL_EDGES` allow-list** (`RELATED_TO` is the allow-list-exempt catch-all) and **rejects self-links** — never `prisma.knowledgeLink.create` directly. Edges are stored **active-voice** (`source <VERB> target`).
+(c) **No DB foreign key** (polymorphic), so integrity is app-level: **every node delete path MUST call `deleteLinksFor(type, id)`** (both directions); readers (`getRelatedKnowledge`) **tolerate dangling endpoints** by falling back to an id slice — there is no write-time existence check (symmetric tolerance).
+(d) **Edge metadata (`reason`/`confidenceScore`) is immutable after first write** — `createLink` is idempotent on the unique key and returns the existing row unchanged; revising edges is Phase 3.
+
+### AD-17 — Relationship migration is staged, not big-bang
+
+**Binds:** the AD-9 `related*Ids` JSON-string arrays and `KnowledgeLink`. **Prevents:** a single ~19-file atomic cutover, and one page displaying a relationship twice.
+**Rule:** `KnowledgeLink` is the **source of truth for the graph**, effective immediately. The legacy AD-9 `related*Ids` arrays are **backfilled into `RELATED_TO` edges and keep being written** this phase; **column drop + reader cutover happen incrementally in a later cleanup phase**, not atomically. Any page that renders `KnowledgeLink` for a node **hides that node's legacy array rendering** to avoid double-display (the insight detail page is the first such page).
+
 ## Consistency Conventions
 
 - **Naming/structure mirror existing slices.** Route dirs `app/api/conversations`,
@@ -189,9 +222,14 @@ package.json                      ~ + react-markdown (assistant/user message ren
 | FR-20–22 Dashboard/Nav | `lib/dashboard.ts`, `app/page.tsx`, `Nav.tsx`                                     | AD-A                    |
 | NFR-2/AD-E safety      | `lib/prompts/system.ts` + distill prompt + tests                                  | AD-E                    |
 
+## Shipped since V1.1 (was deferred)
+
+`InvestmentPrinciple` entity (V1.5 — AD-9 instance; `/principles` UI still deferred) · coach memory loop & `confidenceScore` (Phase 1, AD-13/14/15) · `KnowledgeLink` graph model + 1-hop display (Phase 2, AD-16/17).
+
 ## Deferred (not decided here)
 
-InvestmentPrinciple entity & `/principles` · applying `updatesToExistingKnowledge` mutations ·
-cross-object search over conversations/insights with status/source/confidence filters · streaming
-chat · vector/RAG retrieval backend (interface kept ready, AD-10) · any new infra (operational
-envelope unchanged: local dev, single SQLite file, single user). These are V1.2/V1.3 per the PRD.
+- **Phase 2.5 cleanup (AD-17):** flip the ~19 `related*Ids` read/write sites to `KnowledgeLink` subsystem-by-subsystem, then drop the array columns; backfill the remaining arrays (skills `relatedCaseIds`, decision-check id arrays).
+- **Phase 3:** applying `updatesToExistingKnowledge` mutations + `KnowledgeUpdateProposal`; `UPDATES`/`SUPERSEDES` edges; making edge metadata mutable (relaxing AD-16(d)).
+- **Phase 4:** multi-hop BFS traversal over `KnowledgeLink` and **graph-based** `retrieveRelevantMemory` (the RAG swap AD-10/AD-15 keep the interface ready for); skill/principle evolution history.
+- `/principles` and principle/skill/pattern detail-page graph panels (insight page only so far) · cross-object search with status/source/confidence filters · streaming chat.
+- **Operational envelope unchanged:** local dev, single SQLite file, single user — no new infra.
