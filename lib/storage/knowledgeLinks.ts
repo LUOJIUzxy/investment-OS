@@ -1,6 +1,6 @@
 import { prisma } from "./prisma";
 import { LEGAL_EDGES } from "@/lib/types";
-import type { KnowledgeLinkInputT } from "@/lib/types";
+import type { KnowledgeLinkInputT, KnowledgeObjectType } from "@/lib/types";
 import { parseIds } from "./json";
 
 const LEGAL = new Set<string>(LEGAL_EDGES);
@@ -213,7 +213,7 @@ export async function getRelatedKnowledge(
 }
 
 // (column name, target object type) for the arrays migrated this phase.
-const INSIGHT_ARRAYS: [string, string][] = [
+const INSIGHT_ARRAYS: [string, KnowledgeObjectType][] = [
   ["relatedActionIds", "ACTION"],
   ["relatedReviewIds", "REVIEW"],
   ["relatedJournalIds", "JOURNAL"],
@@ -222,7 +222,7 @@ const INSIGHT_ARRAYS: [string, string][] = [
   ["relatedConversationIds", "CONVERSATION"],
   ["relatedPrincipleIds", "PRINCIPLE"],
 ];
-const PRINCIPLE_ARRAYS: [string, string][] = [
+const PRINCIPLE_ARRAYS: [string, KnowledgeObjectType][] = [
   ["relatedInsightIds", "INSIGHT"],
   ["relatedSkillIds", "SKILL"],
 ];
