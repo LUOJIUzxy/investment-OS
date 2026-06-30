@@ -31,16 +31,24 @@ describe("buildDiscussSystemPrompt", () => {
     expect(withMem).toMatch(/Protect the compounding process/);
   });
 
-  it("renders principles first in the memory section", () => {
-    const withPrinciple = buildDiscussSystemPrompt({
+  it("renders principles before insights in the memory section", () => {
+    const prompt = buildDiscussSystemPrompt({
       principles: [
         { id: "p1", title: "Protect the Compounding Process", content: "..." },
       ],
-      insights: [],
+      insights: [
+        { id: "i1", title: "Discipline compounds returns", content: "..." },
+      ],
       skills: [],
       mistakePatterns: [],
     });
-    expect(withPrinciple).toMatch(/Relevant memory/i);
-    expect(withPrinciple).toMatch(/Protect the Compounding Process/);
+    expect(prompt).toMatch(/Relevant memory/i);
+    // Both render, and the principle appears strictly before the insight —
+    // guards the "principles first" ordering, not just their presence.
+    const principleIdx = prompt.indexOf("Protect the Compounding Process");
+    const insightIdx = prompt.indexOf("Discipline compounds returns");
+    expect(principleIdx).toBeGreaterThanOrEqual(0);
+    expect(insightIdx).toBeGreaterThanOrEqual(0);
+    expect(principleIdx).toBeLessThan(insightIdx);
   });
 });

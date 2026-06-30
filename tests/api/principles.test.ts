@@ -59,4 +59,21 @@ describe("/api/principles", () => {
       "Confirmed P",
     ]);
   });
+
+  it("GET treats a blank ?status= as no filter (returns all)", async () => {
+    await POST(
+      jsonReq("POST", { title: "Draft P", content: "c", status: "DRAFT" }),
+    );
+    await POST(
+      jsonReq("POST", {
+        title: "Confirmed P",
+        content: "c",
+        status: "CONFIRMED",
+      }),
+    );
+    const res = await GET(new Request("http://test/api/principles?status="));
+    expect(res.status).toBe(200);
+    const list = await res.json();
+    expect(list.length).toBe(2);
+  });
 });
