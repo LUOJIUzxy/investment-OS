@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { stringifyIds } from "./json";
 import type { InsightInputT } from "@/lib/types";
+import { deleteLinksFor } from "./knowledgeLinks";
 
 const include = { tags: true } as const;
 
@@ -100,6 +101,7 @@ export function updateInsight(id: string, input: Partial<InsightInputT>) {
   });
 }
 
-export function deleteInsight(id: string) {
+export async function deleteInsight(id: string) {
+  await deleteLinksFor("INSIGHT", id);
   return prisma.investmentInsight.delete({ where: { id } });
 }

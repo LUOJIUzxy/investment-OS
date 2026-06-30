@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import type { ConversationInputT, MessageInputT } from "@/lib/types";
+import { deleteLinksFor } from "./knowledgeLinks";
 
 const include = { tags: true } as const;
 
@@ -41,7 +42,8 @@ export function updateConversation(id: string, data: Record<string, unknown>) {
 }
 
 /** Cascade-deletes the conversation's messages; never touches knowledge objects (AD-8). */
-export function deleteConversation(id: string) {
+export async function deleteConversation(id: string) {
+  await deleteLinksFor("CONVERSATION", id);
   return prisma.conversation.delete({ where: { id } });
 }
 
