@@ -18,78 +18,71 @@ describe("Skill detail page - related cases from knowledge links", () => {
   it("fetches related cases from /api/knowledge-links?type=SKILL&id=<id> and renders ACTION nodes", async () => {
     const mockFetch = vi.fn();
 
-    // Mock GET /api/skills/{id}
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
-        id: "skill-1",
-        name: "Buy Value Dip",
-        market: "US_STOCKS",
-        strategyType: "LONG_TERM_VALUE",
-        scenario: "Market correction",
-        triggerConditions: "Price drops 10%",
-        positiveExample: "AAPL on earnings dip",
-        negativeExample: "Tech bubble burst",
-        executionRule: "Accumulate on weakness",
-        riskWarning: "Watch for further decline",
-        invalidationCondition: "Market trend reverses",
-        relatedCaseIds: "", // no longer used
-        confidence: 4,
-        version: 2,
-        previousVersionId: null,
-        evolutionNotes: null,
-        createdAt: "2024-01-01T00:00:00Z",
-        updatedAt: "2024-01-15T00:00:00Z",
-      }),
-    });
-
-    // Mock GET /api/skills (for newer versions check)
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => [],
-    });
-
-    // Mock GET /api/knowledge-links?type=SKILL&id=skill-1
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => [
-        {
-          linkId: "link-1",
-          relationType: "RELATED_TO",
-          reason: "Demonstrates the buy-on-dip strategy",
-          confidenceScore: 0.95,
-          direction: "out",
-          node: {
-            type: "ACTION",
-            id: "action-aapl-dip",
-            label: "AAPL Mar 2024 dip buy",
-          },
+    // URL-matched stubs (not positional): the page fires several fetches whose
+    // order is not guaranteed, so match by URL rather than call index.
+    const skillData = {
+      id: "skill-1",
+      name: "Buy Value Dip",
+      market: "US_STOCKS",
+      strategyType: "LONG_TERM_VALUE",
+      scenario: "Market correction",
+      triggerConditions: "Price drops 10%",
+      positiveExample: "AAPL on earnings dip",
+      negativeExample: "Tech bubble burst",
+      executionRule: "Accumulate on weakness",
+      riskWarning: "Watch for further decline",
+      invalidationCondition: "Market trend reverses",
+      confidence: 4,
+      version: 2,
+      previousVersionId: null,
+      evolutionNotes: null,
+      createdAt: "2024-01-01T00:00:00Z",
+      updatedAt: "2024-01-15T00:00:00Z",
+    };
+    const knowledgeLinks = [
+      {
+        linkId: "link-1",
+        relationType: "RELATED_TO",
+        reason: "Demonstrates the buy-on-dip strategy",
+        confidenceScore: 0.95,
+        direction: "out",
+        node: {
+          type: "ACTION",
+          id: "action-aapl-dip",
+          label: "AAPL Mar 2024 dip buy",
         },
-        {
-          linkId: "link-2",
-          relationType: "VALIDATED_BY",
-          reason: null,
-          confidenceScore: 0.88,
-          direction: "out",
-          node: {
-            type: "ACTION",
-            id: "action-msft-accumulate",
-            label: "MSFT accumulation Sept 2024",
-          },
+      },
+      {
+        linkId: "link-2",
+        relationType: "RELATED_TO",
+        reason: null,
+        confidenceScore: 0.88,
+        direction: "out",
+        node: {
+          type: "ACTION",
+          id: "action-msft-accumulate",
+          label: "MSFT accumulation Sept 2024",
         },
-        {
-          linkId: "link-3",
-          relationType: "CONTEXT_FOR",
-          reason: "Market background",
-          confidenceScore: 0.78,
-          direction: "in",
-          node: {
-            type: "INSIGHT",
-            id: "insight-fed-rates",
-            label: "Fed interest rate decisions",
-          },
+      },
+      {
+        linkId: "link-3",
+        relationType: "RELATED_TO",
+        reason: "Market background",
+        confidenceScore: 0.78,
+        direction: "in",
+        node: {
+          type: "INSIGHT",
+          id: "insight-fed-rates",
+          label: "Fed interest rate decisions",
         },
-      ],
+      },
+    ];
+    mockFetch.mockImplementation((url: string) => {
+      if (url.includes("/api/knowledge-links"))
+        return Promise.resolve({ ok: true, json: async () => knowledgeLinks });
+      if (url.includes("/api/skills/skill-1"))
+        return Promise.resolve({ ok: true, json: async () => skillData });
+      return Promise.resolve({ ok: true, json: async () => [] }); // version-list etc.
     });
 
     vi.stubGlobal("fetch", mockFetch);
@@ -137,54 +130,46 @@ describe("Skill detail page - related cases from knowledge links", () => {
   it("shows related cases section only when ACTION neighbors exist", async () => {
     const mockFetch = vi.fn();
 
-    // Mock GET /api/skills/{id}
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
-        id: "skill-2",
-        name: "Hedge Strategy",
-        market: "OPTIONS",
-        strategyType: "HEDGE",
-        scenario: null,
-        triggerConditions: null,
-        positiveExample: null,
-        negativeExample: null,
-        executionRule: null,
-        riskWarning: null,
-        invalidationCondition: null,
-        relatedCaseIds: "",
-        confidence: null,
-        version: 1,
-        previousVersionId: null,
-        evolutionNotes: null,
-        createdAt: "2024-01-01T00:00:00Z",
-        updatedAt: "2024-01-01T00:00:00Z",
-      }),
-    });
-
-    // Mock GET /api/skills (for newer versions check)
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => [],
-    });
-
-    // Mock GET /api/knowledge-links with no ACTION nodes
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => [
-        {
-          linkId: "link-4",
-          relationType: "RELATED_TO",
-          reason: null,
-          confidenceScore: 0.85,
-          direction: "out",
-          node: {
-            type: "INSIGHT",
-            id: "insight-options",
-            label: "Options volatility",
-          },
+    // URL-matched stubs (not positional).
+    const skillData = {
+      id: "skill-1", // useParams is mocked to skill-1 for both tests
+      name: "Hedge Strategy",
+      market: "OPTIONS",
+      strategyType: "HEDGE",
+      scenario: null,
+      triggerConditions: null,
+      positiveExample: null,
+      negativeExample: null,
+      executionRule: null,
+      riskWarning: null,
+      invalidationCondition: null,
+      confidence: null,
+      version: 1,
+      previousVersionId: null,
+      evolutionNotes: null,
+      createdAt: "2024-01-01T00:00:00Z",
+      updatedAt: "2024-01-01T00:00:00Z",
+    };
+    const knowledgeLinks = [
+      {
+        linkId: "link-4",
+        relationType: "RELATED_TO",
+        reason: null,
+        confidenceScore: 0.85,
+        direction: "out",
+        node: {
+          type: "INSIGHT",
+          id: "insight-options",
+          label: "Options volatility",
         },
-      ],
+      },
+    ];
+    mockFetch.mockImplementation((url: string) => {
+      if (url.includes("/api/knowledge-links"))
+        return Promise.resolve({ ok: true, json: async () => knowledgeLinks });
+      if (url.includes("/api/skills/skill-1"))
+        return Promise.resolve({ ok: true, json: async () => skillData });
+      return Promise.resolve({ ok: true, json: async () => [] });
     });
 
     vi.stubGlobal("fetch", mockFetch);
