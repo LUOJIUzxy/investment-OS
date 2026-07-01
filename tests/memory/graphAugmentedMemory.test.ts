@@ -81,4 +81,150 @@ describe("graph-augmented retrieveRelevantMemory", () => {
     });
     expect(mem.insights.length).toBeGreaterThan(0); // keyword seed still works with no edges
   });
+
+  // -------------------------------------------------------------------------
+  // Ranking-order tests (AD-21): lock the comparator so a flipped sign fails.
+  // -------------------------------------------------------------------------
+
+  it("(a) orders seed before 1-hop before 2-hop within the same type", async () => {
+    // A keyword-matches the message; B does not (1 hop via A); C does not (2 hops via B).
+    const insightA = await createInsight({
+      title: "Chasing breakouts loses money",
+      content: "Momentum entries near breakouts stopped me out.",
+      source: "MANUAL",
+      status: "GROWING",
+    });
+    const insightB = await createInsight({
+      title: "Risk management fundamentals",
+      content: "Always define your risk before entering.",
+      source: "MANUAL",
+      status: "GROWING",
+    });
+    const insightC = await createInsight({
+      title: "Journal your trades",
+      content: "Weekly review reveals patterns over time.",
+      source: "MANUAL",
+      status: "GROWING",
+    });
+    await createLink({
+      sourceType: "INSIGHT",
+      sourceId: insightA.id,
+      targetType: "INSIGHT",
+      targetId: insightB.id,
+      relationType: "RELATED_TO",
+    });
+    await createLink({
+      sourceType: "INSIGHT",
+      sourceId: insightB.id,
+      targetType: "INSIGHT",
+      targetId: insightC.id,
+      relationType: "RELATED_TO",
+    });
+
+    const mem = await retrieveRelevantMemory({
+      latestUserMessage: "I keep chasing breakouts",
+      limit: 5,
+    });
+
+    const ids = mem.insights.map((i) => i.id);
+    expect(ids[0]).toBe(insightA.id); // seed first
+    expect(ids[1]).toBe(insightB.id); // 1 hop before 2 hops
+    expect(ids[2]).toBe(insightC.id); // 2 hops last
+  });
+
+  it("(b) ranks higher-confidence node before lower-confidence at the same hop and edge weight", async () => {
+    // A keyword-matches; B1 and B2 are both 1 hop via RELATED_TO (weight 0.5) — only confidence differs.
+    const insightA = await createInsight({
+      title: "Chasing breakouts loses money",
+      content: "Momentum entries near breakouts stopped me out.",
+      source: "MANUAL",
+      status: "GROWING",
+    });
+    const insightB1 = await createInsight({
+      title: "Position sizing rules",
+      content: "Never risk more than two percent per trade.",
+      source: "MANUAL",
+      status: "GROWING",
+      confidenceScore: 90,
+    });
+    const insightB2 = await createInsight({
+      title: "Earnings calendar review",
+      content: "Check earnings dates before entering any position.",
+      source: "MANUAL",
+      status: "GROWING",
+      confidenceScore: 10,
+    });
+    await createLink({
+      sourceType: "INSIGHT",
+      sourceId: insightA.id,
+      targetType: "INSIGHT",
+      targetId: insightB1.id,
+      relationType: "RELATED_TO",
+    });
+    await createLink({
+      sourceType: "INSIGHT",
+      sourceId: insightA.id,
+      targetType: "INSIGHT",
+      targetId: insightB2.id,
+      relationType: "RELATED_TO",
+    });
+
+    const mem = await retrieveRelevantMemory({
+      latestUserMessage: "I keep chasing breakouts",
+      limit: 5,
+    });
+
+    const ids = mem.insights.map((i) => i.id);
+    const posA = ids.indexOf(insightA.id);
+    const posB1 = ids.indexOf(insightB1.id);
+    const posB2 = ids.indexOf(insightB2.id);
+    expect(posA).toBe(0); // seed always first
+    expect(posB1).toBeGreaterThan(-1);
+    expect(posB2).toBeGreaterThan(-1);
+    expect(posB1).toBeLessThan(posB2); // confidence 90 before confidence 10
+  });
+
+  it("(c) caps results at the given limit, keeping seed then closest hop", async () => {
+    // Same A→B→C fixture as (a) but limit:2 should drop C.
+    const insightA = await createInsight({
+      title: "Chasing breakouts loses money",
+      content: "Momentum entries near breakouts stopped me out.",
+      source: "MANUAL",
+      status: "GROWING",
+    });
+    const insightB = await createInsight({
+      title: "Risk management fundamentals",
+      content: "Always define your risk before entering.",
+      source: "MANUAL",
+      status: "GROWING",
+    });
+    const insightC = await createInsight({
+      title: "Journal your trades",
+      content: "Weekly review reveals patterns over time.",
+      source: "MANUAL",
+      status: "GROWING",
+    });
+    await createLink({
+      sourceType: "INSIGHT",
+      sourceId: insightA.id,
+      targetType: "INSIGHT",
+      targetId: insightB.id,
+      relationType: "RELATED_TO",
+    });
+    await createLink({
+      sourceType: "INSIGHT",
+      sourceId: insightB.id,
+      targetType: "INSIGHT",
+      targetId: insightC.id,
+      relationType: "RELATED_TO",
+    });
+
+    const mem = await retrieveRelevantMemory({
+      latestUserMessage: "I keep chasing breakouts",
+      limit: 2,
+    });
+
+    expect(mem.insights.length).toBe(2);
+    expect(mem.insights.map((i) => i.id)).toEqual([insightA.id, insightB.id]);
+  });
 });

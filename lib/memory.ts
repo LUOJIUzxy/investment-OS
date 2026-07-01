@@ -4,7 +4,7 @@
  * the /discuss coach prompt. Stable interface — RAG-swappable later (NFR-5).
  */
 import { prisma } from "@/lib/storage/prisma";
-import { expandKnowledgeGraph, edgeWeight } from "@/lib/knowledgeGraph";
+import { expandKnowledgeGraph } from "@/lib/knowledgeGraph";
 
 export interface RelevantMemoryContext {
   principles: { id: string; title: string; content: string }[];
@@ -151,8 +151,6 @@ export async function graphAugmentedKnowledge(input: {
     ...seedSkills.map((r) => ({ type: "SKILL", id: r.id })),
     ...seedPatterns.map((r) => ({ type: "MISTAKE_PATTERN", id: r.id })),
   ];
-  const seedKeys = new Set(seedRefs.map((s) => `${s.type}:${s.id}`));
-
   // 2) EXPAND via BFS.
   const reached = await expandKnowledgeGraph(seedRefs, { maxDepth });
 
@@ -205,8 +203,6 @@ export async function graphAugmentedKnowledge(input: {
     return hydrated.slice(0, limit).map((x) => x.entry!.row);
   }
 
-  void seedKeys; // (kept for clarity; seeds already flagged on candidates)
-  void edgeWeight; // imported for caller use; expandKnowledgeGraph uses it internally
   return {
     insights: pickType("INSIGHT") as unknown as GraphRanked["insights"],
     principles: pickType("PRINCIPLE") as unknown as GraphRanked["principles"],
