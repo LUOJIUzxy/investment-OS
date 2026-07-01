@@ -1,0 +1,98 @@
+/**
+ * lib/knowledgeGraph.ts — Phase 4: BFS traversal over the KnowledgeLink graph.
+ * Pure SQLite, no vectors/embeddings/infra (AD-21).
+ */
+import { getLinksFor } from "@/lib/storage/knowledgeLinks";
+
+/** Relation-type weights for ranking (semantic edges above the RELATED_TO catch-all). */
+export const EDGE_WEIGHTS: Record<string, number> = {
+  SUPPORTS: 1.0,
+  IMPLEMENTS: 1.0,
+  PRODUCED: 0.8,
+  DERIVED_FROM: 0.8,
+  CONFIRMS: 0.7,
+  VIOLATES: 0.7,
+  CONTRADICTS: 0.6,
+  UPDATES: 0.6,
+  SUPERSEDES: 0.6,
+  RELATED_TO: 0.5,
+  MENTIONS: 0.4,
+  DEPRECATES: 0.2,
+};
+
+export function edgeWeight(relationType: string): number {
+  return EDGE_WEIGHTS[relationType] ?? 0.5;
+}
+
+/** The node types collected into retrieval context (knowledge layer). */
+export const KNOWLEDGE_TYPES = new Set([
+  "INSIGHT",
+  "PRINCIPLE",
+  "SKILL",
+  "MISTAKE_PATTERN",
+]);
+
+export interface GraphNodeRef {
+  type: string;
+  id: string;
+}
+export interface ReachedNode {
+  type: string;
+  id: string;
+  hops: number;
+  edgeWeight: number;
+}
+
+const key = (type: string, id: string) => `${type}:${id}`;
+
+/**
+ * BFS from `seeds` over KnowledgeLink (both directions). Returns the reached
+ * KNOWLEDGE-type nodes at hops ≥ 1 (seeds excluded), each with its minimum hop
+ * count and the best edge weight on a shortest path. Traverses THROUGH any node
+ * type but only collects knowledge types. Cycle-safe; depth- and node-capped.
+ */
+export async function expandKnowledgeGraph(
+  seeds: GraphNodeRef[],
+  opts: { maxDepth?: number; maxNodes?: number } = {},
+): Promise<ReachedNode[]> {
+  const maxDepth = opts.maxDepth ?? 2;
+  const maxNodes = opts.maxNodes ?? 50;
+
+  const visited = new Set<string>(seeds.map((s) => key(s.type, s.id)));
+  const reached = new Map<string, ReachedNode>();
+  let frontier: {
+    type: string;
+    id: string;
+    hops: number;
+    edgeWeight: number;
+  }[] = seeds.map((s) => ({ type: s.type, id: s.id, hops: 0, edgeWeight: 1 }));
+
+  for (let depth = 0; depth < maxDepth && frontier.length > 0; depth++) {
+    const next: typeof frontier = [];
+    for (const node of frontier) {
+      if (visited.size > maxNodes) break;
+      const links = await getLinksFor(node.type, node.id);
+      for (const l of links) {
+        // The neighbor is whichever end is NOT the current node.
+        const isOut = l.sourceType === node.type && l.sourceId === node.id;
+        const nType = isOut ? l.targetType : l.sourceType;
+        const nId = isOut ? l.targetId : l.sourceId;
+        const k = key(nType, nId);
+        if (visited.has(k)) continue;
+        visited.add(k);
+        const hops = node.hops + 1;
+        const w = edgeWeight(l.relationType);
+        next.push({ type: nType, id: nId, hops, edgeWeight: w });
+        if (KNOWLEDGE_TYPES.has(nType)) {
+          // record with the best (max) edge weight if seen via multiple edges at this hop
+          const existing = reached.get(k);
+          if (!existing || w > existing.edgeWeight) {
+            reached.set(k, { type: nType, id: nId, hops, edgeWeight: w });
+          }
+        }
+      }
+    }
+    frontier = next;
+  }
+  return [...reached.values()];
+}
