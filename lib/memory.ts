@@ -1,9 +1,10 @@
 /**
- * lib/memory.ts — Agent memory loop (Phase 1).
- * Keyword retrieval of the user's existing knowledge to inject into the
- * /discuss coach prompt. Stable interface — RAG-swappable later (NFR-5).
+ * lib/memory.ts — Agent memory loop (Phase 1 / Phase 4).
+ * Graph-augmented retrieval of the user's existing knowledge to inject into
+ * the /discuss coach prompt. Stable interface — RAG-swappable later (NFR-5).
  */
 import { prisma } from "@/lib/storage/prisma";
+import { expandKnowledgeGraph, edgeWeight } from "@/lib/knowledgeGraph";
 
 export interface RelevantMemoryContext {
   principles: { id: string; title: string; content: string }[];
@@ -54,18 +55,53 @@ function rank<T>(
     .map((x) => x.r);
 }
 
-export async function retrieveRelevantMemory(input: {
-  conversationId?: string;
+// ---------------------------------------------------------------------------
+// Graph-augmented retrieval helpers (AD-21)
+// ---------------------------------------------------------------------------
+
+type Deprecatable = { deprecatedAt?: Date | null; status?: string | null };
+function isDeprecated(row: Deprecatable): boolean {
+  return row.status === "DEPRECATED" || row.deprecatedAt != null;
+}
+
+/** Narrow interface covering only the fields read during graph retrieval. */
+interface KnowledgeRow {
+  id: string;
+  title?: string | null;
+  content?: string | null;
+  name?: string | null;
+  scenario?: string | null;
+  executionRule?: string | null;
+  key?: string | null;
+  description?: string | null;
+  confidenceScore?: number | null;
+  updatedAt: Date;
+  status?: string | null;
+  deprecatedAt?: Date | null;
+}
+
+interface GraphRanked {
+  insights: Awaited<ReturnType<typeof prisma.investmentInsight.findMany>>;
+  principles: Awaited<ReturnType<typeof prisma.investmentPrinciple.findMany>>;
+  skills: Awaited<ReturnType<typeof prisma.investmentSkill.findMany>>;
+  mistakePatterns: Awaited<ReturnType<typeof prisma.mistakePattern.findMany>>;
+}
+
+/**
+ * Graph-augmented knowledge retrieval (AD-21): keyword-seed → BFS-expand →
+ * hydrate (in-memory) → exclude deprecated → rank (seed, hops, edge weight,
+ * confidenceScore, recency) → cap per type. Returns ranked Prisma rows per type.
+ */
+export async function graphAugmentedKnowledge(input: {
   latestUserMessage: string;
   limit?: number;
-}): Promise<RelevantMemoryContext> {
+  maxDepth?: number;
+}): Promise<GraphRanked> {
   const limit = input.limit ?? 3;
+  const maxDepth = input.maxDepth ?? 2;
   const tokens = tokenize(input.latestUserMessage);
-
-  // `id` is a deterministic tie-break: rank() is a stable sort, so when two
-  // rows tie on keyword score the DB order decides — without it, same-millisecond
-  // `updatedAt` ties surface non-deterministically (cf. listConversations).
   const order = [{ updatedAt: "desc" as const }, { id: "desc" as const }];
+
   const [principles, insights, skills, patterns] = await Promise.all([
     prisma.investmentPrinciple.findMany({ orderBy: order }),
     prisma.investmentInsight.findMany({ orderBy: order }),
@@ -73,41 +109,141 @@ export async function retrieveRelevantMemory(input: {
     prisma.mistakePattern.findMany({ orderBy: order }),
   ]);
 
+  // In-memory row lookups by TYPE:id (hydration is free — everything is fetched).
+  const rowOf = new Map<string, { row: KnowledgeRow; type: string }>();
+  for (const r of insights)
+    rowOf.set(`INSIGHT:${r.id}`, { row: r, type: "INSIGHT" });
+  for (const r of principles)
+    rowOf.set(`PRINCIPLE:${r.id}`, { row: r, type: "PRINCIPLE" });
+  for (const r of skills) rowOf.set(`SKILL:${r.id}`, { row: r, type: "SKILL" });
+  for (const r of patterns)
+    rowOf.set(`MISTAKE_PATTERN:${r.id}`, { row: r, type: "MISTAKE_PATTERN" });
+
+  // 1) SEED: top keyword hits per type (excluding deprecated).
+  const seedInsights = rank(
+    insights.filter((r) => !isDeprecated(r)),
+    tokens,
+    (i) => [i.title, i.content],
+    limit,
+  );
+  const seedPrinciples = rank(
+    principles.filter((r) => !isDeprecated(r)),
+    tokens,
+    (p) => [p.title, p.content],
+    limit,
+  );
+  const seedSkills = rank(
+    skills.filter((r) => !isDeprecated(r)),
+    tokens,
+    (s) => [s.name, s.scenario, s.executionRule],
+    limit,
+  );
+  const seedPatterns = rank(
+    patterns.filter((r) => !isDeprecated(r)),
+    tokens,
+    (p) => [p.name, p.description],
+    limit,
+  );
+
+  const seedRefs = [
+    ...seedInsights.map((r) => ({ type: "INSIGHT", id: r.id })),
+    ...seedPrinciples.map((r) => ({ type: "PRINCIPLE", id: r.id })),
+    ...seedSkills.map((r) => ({ type: "SKILL", id: r.id })),
+    ...seedPatterns.map((r) => ({ type: "MISTAKE_PATTERN", id: r.id })),
+  ];
+  const seedKeys = new Set(seedRefs.map((s) => `${s.type}:${s.id}`));
+
+  // 2) EXPAND via BFS.
+  const reached = await expandKnowledgeGraph(seedRefs, { maxDepth });
+
+  // 3) Build candidates: seeds (hops 0) + reached (hops ≥ 1), grouped by type.
+  interface Cand {
+    type: string;
+    id: string;
+    isSeed: boolean;
+    hops: number;
+    edgeWeight: number;
+  }
+  const cands = new Map<string, Cand>();
+  for (const s of seedRefs)
+    cands.set(`${s.type}:${s.id}`, {
+      ...s,
+      isSeed: true,
+      hops: 0,
+      edgeWeight: 1,
+    });
+  for (const r of reached) {
+    const k = `${r.type}:${r.id}`;
+    if (!cands.has(k))
+      cands.set(k, {
+        type: r.type,
+        id: r.id,
+        isSeed: false,
+        hops: r.hops,
+        edgeWeight: r.edgeWeight,
+      });
+  }
+
+  // 4) Hydrate + drop deprecated + rank per type + cap.
+  function pickType(type: string): KnowledgeRow[] {
+    const list = [...cands.values()].filter((c) => c.type === type);
+    const hydrated = list
+      .map((c) => ({ c, entry: rowOf.get(`${type}:${c.id}`) }))
+      .filter((x) => x.entry && !isDeprecated(x.entry.row));
+    hydrated.sort((a, b) => {
+      if (a.c.isSeed !== b.c.isSeed) return a.c.isSeed ? -1 : 1; // seeds first
+      if (a.c.hops !== b.c.hops) return a.c.hops - b.c.hops; // closer first
+      if (a.c.edgeWeight !== b.c.edgeWeight)
+        return b.c.edgeWeight - a.c.edgeWeight; // stronger edge
+      const ca = a.entry!.row.confidenceScore ?? -1;
+      const cb = b.entry!.row.confidenceScore ?? -1;
+      if (ca !== cb) return cb - ca; // higher confidence
+      const ra = a.entry!.row.updatedAt.getTime();
+      const rb = b.entry!.row.updatedAt.getTime();
+      return rb - ra; // more recent
+    });
+    return hydrated.slice(0, limit).map((x) => x.entry!.row);
+  }
+
+  void seedKeys; // (kept for clarity; seeds already flagged on candidates)
+  void edgeWeight; // imported for caller use; expandKnowledgeGraph uses it internally
   return {
-    principles: rank(
-      principles,
-      tokens,
-      (p) => [p.title, p.content],
-      limit,
-    ).map((p) => ({
+    insights: pickType("INSIGHT") as unknown as GraphRanked["insights"],
+    principles: pickType("PRINCIPLE") as unknown as GraphRanked["principles"],
+    skills: pickType("SKILL") as unknown as GraphRanked["skills"],
+    mistakePatterns: pickType(
+      "MISTAKE_PATTERN",
+    ) as unknown as GraphRanked["mistakePatterns"],
+  };
+}
+
+export async function retrieveRelevantMemory(input: {
+  conversationId?: string;
+  latestUserMessage: string;
+  limit?: number;
+}): Promise<RelevantMemoryContext> {
+  const g = await graphAugmentedKnowledge({
+    latestUserMessage: input.latestUserMessage,
+    limit: input.limit,
+  });
+  return {
+    principles: g.principles.map((p) => ({
       id: p.id,
       title: p.title,
       content: p.content,
     })),
-    insights: rank(insights, tokens, (i) => [i.title, i.content], limit).map(
-      (i) => ({
-        id: i.id,
-        title: i.title,
-        content: i.content,
-      }),
-    ),
-    skills: rank(
-      skills,
-      tokens,
-      (s) => [s.name, s.scenario, s.executionRule],
-      limit,
-    ).map((s) => ({
+    insights: g.insights.map((i) => ({
+      id: i.id,
+      title: i.title,
+      content: i.content,
+    })),
+    skills: g.skills.map((s) => ({
       id: s.id,
       name: s.name,
       scenario: s.scenario,
       executionRule: s.executionRule,
     })),
-    mistakePatterns: rank(
-      patterns,
-      tokens,
-      (p) => [p.name, p.description],
-      limit,
-    ).map((p) => ({
+    mistakePatterns: g.mistakePatterns.map((p) => ({
       id: p.id,
       key: p.key,
       name: p.name,
