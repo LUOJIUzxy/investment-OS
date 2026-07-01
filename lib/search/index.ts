@@ -318,7 +318,7 @@ export async function findRelatedInsights(
   limit = 5,
 ): Promise<RelatedInsight[]> {
   const rows = await prisma.investmentInsight.findMany({
-    orderBy: { updatedAt: "desc" },
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
   });
   const tokens = tokenize(seed.q);
   return rows
@@ -334,4 +334,28 @@ export async function findRelatedInsights(
       title: s.insight.title,
       content: s.insight.content,
     }));
+}
+
+// ---------------------------------------------------------------------------
+// Helper: findRelatedPrinciples — keyword-based search for principles
+// (mirrors findRelatedInsights for consistent distillation context).
+// ---------------------------------------------------------------------------
+
+export async function findRelatedPrinciples(
+  seed: SearchSeed,
+  limit = 5,
+): Promise<{ id: string; title: string; content: string }[]> {
+  const rows = await prisma.investmentPrinciple.findMany({
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+  });
+  const tokens = tokenize(seed.q);
+  return rows
+    .map((p) => ({
+      p,
+      score: tokens.length ? keywordScore(tokens, p.title, p.content) : 0,
+    }))
+    .filter((s) => s.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((s) => ({ id: s.p.id, title: s.p.title, content: s.p.content }));
 }

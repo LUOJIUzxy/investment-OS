@@ -2,7 +2,7 @@ import { getConversation, listMessages } from "@/lib/storage/conversations";
 import { readJsonBody } from "@/lib/api/json";
 import { getProvider } from "@/lib/ai";
 import { DISTILL_MESSAGE_WINDOW } from "@/lib/ai/provider";
-import { findRelatedInsights } from "@/lib/search";
+import { findRelatedInsights, findRelatedPrinciples } from "@/lib/search";
 
 /**
  * POST /api/distill  { conversationId }
@@ -49,10 +49,14 @@ export async function POST(req: Request) {
       .map((m) => m.content)
       .join(" ")
       .slice(0, 500);
-    const relatedInsights = await findRelatedInsights({ q: seedText });
+    const [relatedInsights, relatedPrinciples] = await Promise.all([
+      findRelatedInsights({ q: seedText }),
+      findRelatedPrinciples({ q: seedText }),
+    ]);
 
     const result = await getProvider().distillConversation(conversation, {
       relatedInsights,
+      relatedPrinciples,
     });
     return Response.json({ ...result, truncated });
   } catch (err) {
