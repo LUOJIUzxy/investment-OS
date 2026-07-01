@@ -90,4 +90,87 @@ describe("expandKnowledgeGraph", () => {
     // SUPPORTS is a strong semantic edge → weight > RELATED_TO's 0.5
     expect(p1!.edgeWeight).toBeGreaterThan(0.5);
   });
+
+  it("takes max edge weight when two edges reach the same neighbor in the same layer", async () => {
+    // Two edges from i1 to p1 with different relation types (different weights).
+    // RELATED_TO = 0.5 (catch-all, always legal), SUPPORTS = 1.0
+    await createLink({
+      sourceType: "INSIGHT",
+      sourceId: "i1",
+      targetType: "PRINCIPLE",
+      targetId: "p1",
+      relationType: "RELATED_TO",
+    });
+    await createLink({
+      sourceType: "INSIGHT",
+      sourceId: "i1",
+      targetType: "PRINCIPLE",
+      targetId: "p1",
+      relationType: "SUPPORTS",
+    });
+    const reached = await expandKnowledgeGraph(
+      [{ type: "INSIGHT", id: "i1" }],
+      { maxDepth: 1 },
+    );
+    const p1 = reached.find((r) => r.type === "PRINCIPLE" && r.id === "p1");
+    expect(p1).toBeDefined();
+    // Must keep the MAX weight (SUPPORTS=1.0), not the first-seen (RELATED_TO=0.5)
+    expect(p1!.edgeWeight).toBe(1.0);
+  });
+
+  it("traverses through a non-knowledge node to collect knowledge nodes beyond it", async () => {
+    // CONVERSATION c1 —PRODUCED→ INSIGHT i1 (seed)
+    // CONVERSATION c1 —RELATED_TO→ INSIGHT i2 (2 hops from seed via c1)
+    await createLink({
+      sourceType: "CONVERSATION",
+      sourceId: "c1",
+      targetType: "INSIGHT",
+      targetId: "i1",
+      relationType: "PRODUCED",
+    });
+    await createLink({
+      sourceType: "CONVERSATION",
+      sourceId: "c1",
+      targetType: "INSIGHT",
+      targetId: "i2",
+      relationType: "RELATED_TO",
+    });
+    const reached = await expandKnowledgeGraph(
+      [{ type: "INSIGHT", id: "i1" }],
+      { maxDepth: 2 },
+    );
+    const ids = reached.map((r) => `${r.type}:${r.id}`);
+    // i2 is reached through c1 at 2 hops
+    expect(ids).toContain("INSIGHT:i2");
+    // c1 (CONVERSATION) is NOT collected — not a knowledge type
+    expect(ids).not.toContain("CONVERSATION:c1");
+  });
+
+  it("collects neighbors from multiple seeds", async () => {
+    // Seed i1 reaches p1; seed i2 reaches p2 — independent paths
+    await createLink({
+      sourceType: "INSIGHT",
+      sourceId: "i1",
+      targetType: "PRINCIPLE",
+      targetId: "p1",
+      relationType: "SUPPORTS",
+    });
+    await createLink({
+      sourceType: "INSIGHT",
+      sourceId: "i2",
+      targetType: "PRINCIPLE",
+      targetId: "p2",
+      relationType: "SUPPORTS",
+    });
+    const reached = await expandKnowledgeGraph(
+      [
+        { type: "INSIGHT", id: "i1" },
+        { type: "INSIGHT", id: "i2" },
+      ],
+      { maxDepth: 1 },
+    );
+    const ids = reached.map((r) => `${r.type}:${r.id}`);
+    expect(ids).toContain("PRINCIPLE:p1");
+    expect(ids).toContain("PRINCIPLE:p2");
+  });
 });

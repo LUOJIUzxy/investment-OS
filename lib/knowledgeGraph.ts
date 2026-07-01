@@ -50,6 +50,13 @@ const key = (type: string, id: string) => `${type}:${id}`;
  * KNOWLEDGE-type nodes at hops ≥ 1 (seeds excluded), each with its minimum hop
  * count and the best edge weight on a shortest path. Traverses THROUGH any node
  * type but only collects knowledge types. Cycle-safe; depth- and node-capped.
+ *
+ * Algorithm: layer-at-a-time BFS. Within a layer, all frontier nodes are
+ * scanned first and the best (max) edge weight per newly-discovered neighbor is
+ * accumulated in a `layer` Map BEFORE any neighbor is committed to `visited`.
+ * This ensures that a node reachable via two edges in the same layer (e.g.
+ * RELATED_TO 0.5 AND SUPPORTS 1.0) receives the MAX weight rather than the
+ * weight of whichever edge was processed first.
  */
 export async function expandKnowledgeGraph(
   seeds: GraphNodeRef[],
@@ -67,10 +74,14 @@ export async function expandKnowledgeGraph(
     edgeWeight: number;
   }[] = seeds.map((s) => ({ type: s.type, id: s.id, hops: 0, edgeWeight: 1 }));
 
-  for (let depth = 0; depth < maxDepth && frontier.length > 0; depth++) {
-    const next: typeof frontier = [];
+  outer: for (let depth = 0; depth < maxDepth && frontier.length > 0; depth++) {
+    // Phase 1: scan every frontier node and accumulate best edge weight per
+    // newly-discovered neighbor in `layer` (do NOT touch `visited` yet).
+    const layer = new Map<
+      string,
+      { type: string; id: string; hops: number; edgeWeight: number }
+    >();
     for (const node of frontier) {
-      if (visited.size > maxNodes) break;
       const links = await getLinksFor(node.type, node.id);
       for (const l of links) {
         // The neighbor is whichever end is NOT the current node.
@@ -78,19 +89,31 @@ export async function expandKnowledgeGraph(
         const nType = isOut ? l.targetType : l.sourceType;
         const nId = isOut ? l.targetId : l.sourceId;
         const k = key(nType, nId);
-        if (visited.has(k)) continue;
-        visited.add(k);
-        const hops = node.hops + 1;
+        if (visited.has(k)) continue; // already in a previous layer
+        const hops = depth + 1;
         const w = edgeWeight(l.relationType);
-        next.push({ type: nType, id: nId, hops, edgeWeight: w });
-        if (KNOWLEDGE_TYPES.has(nType)) {
-          // record with the best (max) edge weight if seen via multiple edges at this hop
-          const existing = reached.get(k);
-          if (!existing || w > existing.edgeWeight) {
-            reached.set(k, { type: nType, id: nId, hops, edgeWeight: w });
-          }
+        const existing = layer.get(k);
+        if (!existing || w > existing.edgeWeight) {
+          layer.set(k, { type: nType, id: nId, hops, edgeWeight: w });
         }
       }
+    }
+
+    // Phase 2: commit the layer — mark visited, build next frontier, collect
+    // knowledge-type nodes. Stop the whole traversal if maxNodes is reached.
+    const next: typeof frontier = [];
+    for (const [k, entry] of layer) {
+      visited.add(k);
+      next.push(entry);
+      if (KNOWLEDGE_TYPES.has(entry.type)) {
+        reached.set(k, {
+          type: entry.type,
+          id: entry.id,
+          hops: entry.hops,
+          edgeWeight: entry.edgeWeight,
+        });
+      }
+      if (visited.size > maxNodes) break outer;
     }
     frontier = next;
   }
