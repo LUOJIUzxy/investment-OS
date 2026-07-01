@@ -43,3 +43,16 @@ export function listPrinciples(filter: PrincipleFilter = {}) {
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
   });
 }
+
+export async function updatePrinciple(
+  id: string,
+  input: Partial<PrincipleInputT>,
+) {
+  const { relatedInsightIds: _i, relatedSkillIds: _s, ...scalar } = input;
+  const row = await prisma.investmentPrinciple.update({
+    where: { id },
+    data: { ...scalar, ...serializeRelations(input) },
+  });
+  await syncLinks(principleLinkInputs(id, input)); // AD-17 dual-write (additive)
+  return row;
+}
