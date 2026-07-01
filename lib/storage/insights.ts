@@ -1,7 +1,7 @@
 import { prisma } from "./prisma";
 import { stringifyIds } from "./json";
 import type { InsightInputT } from "@/lib/types";
-import { deleteLinksFor } from "./knowledgeLinks";
+import { deleteLinksFor, insightLinkInputs, syncLinks } from "./knowledgeLinks";
 
 const include = { tags: true } as const;
 
@@ -34,7 +34,7 @@ function serializeRelations(
   return out;
 }
 
-export function createInsight(input: InsightInputT) {
+export async function createInsight(input: InsightInputT) {
   const {
     tags,
     relatedActionIds: _a,
@@ -45,7 +45,7 @@ export function createInsight(input: InsightInputT) {
     relatedConversationIds: _c,
     ...scalar
   } = input;
-  return prisma.investmentInsight.create({
+  const row = await prisma.investmentInsight.create({
     data: {
       ...scalar,
       ...serializeRelations(input),
@@ -53,6 +53,10 @@ export function createInsight(input: InsightInputT) {
     },
     include,
   });
+  // Dual-write: sync KnowledgeLink edges at create time (AD-17).
+  // Legacy arrays keep being written above (deprecated back-compat).
+  await syncLinks(insightLinkInputs(row.id, input));
+  return row;
 }
 
 export function getInsight(id: string) {
@@ -77,7 +81,7 @@ export function listInsights(filter: InsightFilter = {}) {
   });
 }
 
-export function updateInsight(id: string, input: Partial<InsightInputT>) {
+export async function updateInsight(id: string, input: Partial<InsightInputT>) {
   const {
     tags,
     relatedActionIds: _a,
@@ -88,7 +92,7 @@ export function updateInsight(id: string, input: Partial<InsightInputT>) {
     relatedConversationIds: _c,
     ...scalar
   } = input;
-  return prisma.investmentInsight.update({
+  const row = await prisma.investmentInsight.update({
     where: { id },
     data: {
       ...scalar,
@@ -99,6 +103,9 @@ export function updateInsight(id: string, input: Partial<InsightInputT>) {
     },
     include,
   });
+  // Dual-write: sync edges for any relation arrays present in this update (AD-17).
+  await syncLinks(insightLinkInputs(id, input));
+  return row;
 }
 
 export async function deleteInsight(id: string) {

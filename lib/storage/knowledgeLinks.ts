@@ -212,63 +212,187 @@ export async function getRelatedKnowledge(
   }));
 }
 
-// (column name, target object type) for the arrays migrated this phase.
-const INSIGHT_ARRAYS: [string, KnowledgeObjectType][] = [
-  ["relatedActionIds", "ACTION"],
-  ["relatedReviewIds", "REVIEW"],
-  ["relatedJournalIds", "JOURNAL"],
-  ["relatedSkillIds", "SKILL"],
-  ["relatedInsightIds", "INSIGHT"],
-  ["relatedConversationIds", "CONVERSATION"],
-  ["relatedPrincipleIds", "PRINCIPLE"],
-];
-const PRINCIPLE_ARRAYS: [string, KnowledgeObjectType][] = [
-  ["relatedInsightIds", "INSIGHT"],
-  ["relatedSkillIds", "SKILL"],
-];
+// ---------------------------------------------------------------------------
+// Shared relation-array → KnowledgeLinkInputT mapping (AD-17)
+// Used by BOTH the dual-write helpers in insights.ts / principles.ts AND
+// backfillKnowledgeLinks, so freshly-written and backfilled edges are
+// byte-identical.
+// ---------------------------------------------------------------------------
 
-/** Backfill the legacy AD-9 JSON-string relation arrays into RELATED_TO edges.
- * Idempotent via createLink's unique-key short-circuit. Self-references (e.g. an
- * insight listing its own id) are skipped by createLink's self-link guard. */
+/** Optional relation-id arrays from an Insight row or InsightInputT. */
+export interface InsightRelationArrays {
+  relatedConversationIds?: string[];
+  relatedPrincipleIds?: string[];
+  relatedActionIds?: string[];
+  relatedReviewIds?: string[];
+  relatedJournalIds?: string[];
+  relatedSkillIds?: string[];
+  relatedInsightIds?: string[];
+}
+
+/** Optional relation-id arrays from a Principle row or PrincipleInputT. */
+export interface PrincipleRelationArrays {
+  relatedInsightIds?: string[];
+  relatedSkillIds?: string[];
+}
+
+/**
+ * Build the canonical KnowledgeLinkInputT list for an Insight entity.
+ *
+ * Canonical mapping (AD-17):
+ *   relatedConversationIds[c] → CONVERSATION c   PRODUCED    INSIGHT insightId
+ *   relatedPrincipleIds[p]   → INSIGHT insightId  SUPPORTS   PRINCIPLE p
+ *   relatedActionIds[a]      → INSIGHT insightId  RELATED_TO ACTION a
+ *   relatedReviewIds[r]      → INSIGHT insightId  RELATED_TO REVIEW r
+ *   relatedJournalIds[j]     → INSIGHT insightId  RELATED_TO JOURNAL j
+ *   relatedSkillIds[s]       → INSIGHT insightId  RELATED_TO SKILL s
+ *   relatedInsightIds[i]     → INSIGHT insightId  RELATED_TO INSIGHT i  (self filtered)
+ */
+export function insightLinkInputs(
+  insightId: string,
+  arrays: InsightRelationArrays,
+): KnowledgeLinkInputT[] {
+  const out: KnowledgeLinkInputT[] = [];
+  for (const c of arrays.relatedConversationIds ?? []) {
+    out.push({
+      sourceType: "CONVERSATION",
+      sourceId: c,
+      targetType: "INSIGHT",
+      targetId: insightId,
+      relationType: "PRODUCED",
+    });
+  }
+  for (const p of arrays.relatedPrincipleIds ?? []) {
+    out.push({
+      sourceType: "INSIGHT",
+      sourceId: insightId,
+      targetType: "PRINCIPLE",
+      targetId: p,
+      relationType: "SUPPORTS",
+    });
+  }
+  for (const a of arrays.relatedActionIds ?? []) {
+    out.push({
+      sourceType: "INSIGHT",
+      sourceId: insightId,
+      targetType: "ACTION",
+      targetId: a,
+      relationType: "RELATED_TO",
+    });
+  }
+  for (const r of arrays.relatedReviewIds ?? []) {
+    out.push({
+      sourceType: "INSIGHT",
+      sourceId: insightId,
+      targetType: "REVIEW",
+      targetId: r,
+      relationType: "RELATED_TO",
+    });
+  }
+  for (const j of arrays.relatedJournalIds ?? []) {
+    out.push({
+      sourceType: "INSIGHT",
+      sourceId: insightId,
+      targetType: "JOURNAL",
+      targetId: j,
+      relationType: "RELATED_TO",
+    });
+  }
+  for (const s of arrays.relatedSkillIds ?? []) {
+    out.push({
+      sourceType: "INSIGHT",
+      sourceId: insightId,
+      targetType: "SKILL",
+      targetId: s,
+      relationType: "RELATED_TO",
+    });
+  }
+  for (const i of arrays.relatedInsightIds ?? []) {
+    if (i === insightId) continue; // self-links are illegal; createLink would throw
+    out.push({
+      sourceType: "INSIGHT",
+      sourceId: insightId,
+      targetType: "INSIGHT",
+      targetId: i,
+      relationType: "RELATED_TO",
+    });
+  }
+  return out;
+}
+
+/**
+ * Build the canonical KnowledgeLinkInputT list for a Principle entity.
+ *
+ * Canonical mapping (AD-17):
+ *   relatedInsightIds[i] → INSIGHT i  SUPPORTS    PRINCIPLE principleId
+ *   relatedSkillIds[s]   → SKILL s    IMPLEMENTS  PRINCIPLE principleId
+ */
+export function principleLinkInputs(
+  principleId: string,
+  arrays: PrincipleRelationArrays,
+): KnowledgeLinkInputT[] {
+  const out: KnowledgeLinkInputT[] = [];
+  for (const i of arrays.relatedInsightIds ?? []) {
+    out.push({
+      sourceType: "INSIGHT",
+      sourceId: i,
+      targetType: "PRINCIPLE",
+      targetId: principleId,
+      relationType: "SUPPORTS",
+    });
+  }
+  for (const s of arrays.relatedSkillIds ?? []) {
+    out.push({
+      sourceType: "SKILL",
+      sourceId: s,
+      targetType: "PRINCIPLE",
+      targetId: principleId,
+      relationType: "IMPLEMENTS",
+    });
+  }
+  return out;
+}
+
+/** Idempotently persist a list of KnowledgeLink edges via createLink.
+ * Safe to call on every write — createLink's unique-key short-circuit
+ * makes re-saves and double-clicks harmless. */
+export async function syncLinks(inputs: KnowledgeLinkInputT[]): Promise<void> {
+  for (const input of inputs) {
+    await createLink(input);
+  }
+}
+
+/** Backfill legacy AD-9 JSON-string relation arrays into KnowledgeLink edges.
+ * Uses the same canonical mapping as the dual-write helpers so backfilled
+ * and freshly-written edges are byte-identical. Idempotent via createLink's
+ * unique-key short-circuit. */
 export async function backfillKnowledgeLinks(): Promise<number> {
-  let created = 0;
   const countBefore = await prisma.knowledgeLink.count();
 
   const insights = await prisma.investmentInsight.findMany();
   for (const row of insights) {
-    for (const [col, targetType] of INSIGHT_ARRAYS) {
-      for (const targetId of parseIds(
-        (row as Record<string, unknown>)[col] as string,
-      )) {
-        if (targetType === "INSIGHT" && targetId === row.id) continue; // skip self
-        await createLink({
-          sourceType: "INSIGHT",
-          sourceId: row.id,
-          targetType,
-          targetId,
-          relationType: "RELATED_TO",
-        });
-      }
-    }
+    await syncLinks(
+      insightLinkInputs(row.id, {
+        relatedConversationIds: parseIds(row.relatedConversationIds),
+        relatedPrincipleIds: parseIds(row.relatedPrincipleIds),
+        relatedActionIds: parseIds(row.relatedActionIds),
+        relatedReviewIds: parseIds(row.relatedReviewIds),
+        relatedJournalIds: parseIds(row.relatedJournalIds),
+        relatedSkillIds: parseIds(row.relatedSkillIds),
+        relatedInsightIds: parseIds(row.relatedInsightIds),
+      }),
+    );
   }
 
   const principles = await prisma.investmentPrinciple.findMany();
   for (const row of principles) {
-    for (const [col, targetType] of PRINCIPLE_ARRAYS) {
-      for (const targetId of parseIds(
-        (row as Record<string, unknown>)[col] as string,
-      )) {
-        await createLink({
-          sourceType: "PRINCIPLE",
-          sourceId: row.id,
-          targetType,
-          targetId,
-          relationType: "RELATED_TO",
-        });
-      }
-    }
+    await syncLinks(
+      principleLinkInputs(row.id, {
+        relatedInsightIds: parseIds(row.relatedInsightIds),
+        relatedSkillIds: parseIds(row.relatedSkillIds),
+      }),
+    );
   }
 
-  created = (await prisma.knowledgeLink.count()) - countBefore;
-  return created;
+  return (await prisma.knowledgeLink.count()) - countBefore;
 }

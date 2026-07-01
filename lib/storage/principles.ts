@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { stringifyIds } from "./json";
 import type { PrincipleInputT } from "@/lib/types";
+import { principleLinkInputs, syncLinks } from "./knowledgeLinks";
 
 const RELATION_FIELDS = ["relatedInsightIds", "relatedSkillIds"] as const;
 
@@ -17,11 +18,15 @@ function serializeRelations(
   return out;
 }
 
-export function createPrinciple(input: PrincipleInputT) {
+export async function createPrinciple(input: PrincipleInputT) {
   const { relatedInsightIds: _i, relatedSkillIds: _s, ...scalar } = input;
-  return prisma.investmentPrinciple.create({
+  const row = await prisma.investmentPrinciple.create({
     data: { ...scalar, ...serializeRelations(input) },
   });
+  // Dual-write: sync KnowledgeLink edges at create time (AD-17).
+  // Legacy arrays keep being written above (deprecated back-compat).
+  await syncLinks(principleLinkInputs(row.id, input));
+  return row;
 }
 
 export function getPrinciple(id: string) {
