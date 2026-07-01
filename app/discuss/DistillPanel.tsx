@@ -49,6 +49,8 @@ interface LinkSuggestion {
   targetType: string;
   targetId: string;
   reason: string;
+  relationType?: string;
+  confidenceScore?: number;
 }
 interface UpdateSuggestion {
   targetType: string;
@@ -271,7 +273,23 @@ export default function DistillPanel({
                       <Link href={href} style={{ color: "var(--accent)" }}>
                         view target →
                       </Link>
-                    )}
+                    )}{" "}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await postJSON("/api/knowledge-links", {
+                          sourceType: l.sourceType,
+                          sourceId: l.sourceId,
+                          targetType: l.targetType,
+                          targetId: l.targetId,
+                          relationType: l.relationType ?? "RELATED_TO",
+                          reason: l.reason,
+                          confidenceScore: l.confidenceScore,
+                        });
+                      }}
+                    >
+                      Save link
+                    </button>
                   </p>
                 );
               })}

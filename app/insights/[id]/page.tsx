@@ -2,12 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import Link from "next/link";
 import { getJSON, patchJSON, deleteJSON } from "@/lib/client";
 import { Card } from "@/app/components/Card";
 import { TextArea, SelectField } from "@/app/components/Field";
 import { INSIGHT_STATUSES } from "@/lib/types";
-import { parseIds } from "@/lib/storage/json";
 
 interface Insight {
   id: string;
@@ -25,34 +23,13 @@ interface Insight {
   updatedAt: string;
 }
 
-/** Render a group of related-object references; link the ones with a detail route. */
-function RelatedLinks({
-  label,
-  ids,
-  hrefBase,
-}: {
-  label: string;
-  ids: string[];
-  hrefBase?: string;
-}) {
-  if (ids.length === 0) return null;
-  return (
-    <div style={{ marginTop: 6, fontSize: "0.8rem" }}>
-      <span style={{ color: "var(--muted)" }}>{label}: </span>
-      {ids.map((id, idx) => (
-        <span key={id}>
-          {idx > 0 && ", "}
-          {hrefBase ? (
-            <Link href={`${hrefBase}/${id}`} style={{ color: "var(--accent)" }}>
-              {id.slice(0, 8)}
-            </Link>
-          ) : (
-            <code>{id.slice(0, 8)}</code>
-          )}
-        </span>
-      ))}
-    </div>
-  );
+interface RelatedNode {
+  linkId: string;
+  relationType: string;
+  reason: string | null;
+  confidenceScore: number | null;
+  direction: "out" | "in";
+  node: { type: string; id: string; label: string };
 }
 
 export default function InsightDetailPage() {
@@ -64,6 +41,7 @@ export default function InsightDetailPage() {
   const [status, setStatus] = useState("DRAFT");
   const [confidence, setConfidence] = useState("");
   const [error, setError] = useState("");
+  const [related, setRelated] = useState<RelatedNode[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -80,6 +58,13 @@ export default function InsightDetailPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!id) return;
+    getJSON<RelatedNode[]>(`/api/knowledge-links?type=INSIGHT&id=${id}`)
+      .then(setRelated)
+      .catch(() => setRelated([]));
+  }, [id]);
 
   async function save() {
     try {
@@ -172,40 +157,21 @@ export default function InsightDetailPage() {
         )}
       </Card>
 
-      <Card title="Linked knowledge">
-        <RelatedLinks
-          label="Conversations"
-          ids={parseIds(insight.relatedConversationIds)}
-        />
-        <RelatedLinks
-          label="Actions"
-          ids={parseIds(insight.relatedActionIds)}
-          hrefBase="/actions"
-        />
-        <RelatedLinks
-          label="Skills"
-          ids={parseIds(insight.relatedSkillIds)}
-          hrefBase="/skills"
-        />
-        <RelatedLinks
-          label="Insights"
-          ids={parseIds(insight.relatedInsightIds)}
-          hrefBase="/insights"
-        />
-        <RelatedLinks
-          label="Reviews"
-          ids={parseIds(insight.relatedReviewIds)}
-        />
-        {parseIds(insight.relatedConversationIds).length === 0 &&
-          parseIds(insight.relatedActionIds).length === 0 &&
-          parseIds(insight.relatedSkillIds).length === 0 &&
-          parseIds(insight.relatedInsightIds).length === 0 &&
-          parseIds(insight.relatedReviewIds).length === 0 && (
-            <p style={{ color: "var(--muted)", fontSize: "0.8rem" }}>
-              No links yet.
+      {related.length > 0 && (
+        <Card title="Related knowledge">
+          {related.map((r) => (
+            <p key={r.linkId} style={{ fontSize: "0.8rem", margin: "4px 0" }}>
+              <span style={{ color: "var(--muted)" }}>
+                {r.direction === "out" ? "→" : "←"}{" "}
+                {r.relationType.toLowerCase().replace(/_/g, " ")} (
+                {r.node.type.toLowerCase()}):
+              </span>{" "}
+              {r.node.label}
+              {r.reason ? ` — ${r.reason}` : ""}
             </p>
-          )}
-      </Card>
+          ))}
+        </Card>
+      )}
 
       {error && (
         <p role="alert" style={{ color: "var(--red)", fontSize: "0.85rem" }}>
