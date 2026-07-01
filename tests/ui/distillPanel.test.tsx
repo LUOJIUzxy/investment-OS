@@ -55,7 +55,7 @@ describe("DistillPanel", () => {
     expect(link.getAttribute("href")).toContain("conversationId=c1");
   });
 
-  it("accepting an insight POSTs to /api/insights with relatedConversationIds (AD-8)", async () => {
+  it("accepting an insight POSTs to /api/insights with conversationId (AD-22: link via createLink, not array)", async () => {
     mockFetch.mockImplementation((url: string, opts?: { method?: string }) => {
       if (url === "/api/insights" && opts?.method === "POST")
         return ok({ id: "new1" });
@@ -70,7 +70,7 @@ describe("DistillPanel", () => {
       expect(call).toBeTruthy();
       const body = JSON.parse(call![1].body);
       expect(body.source).toBe("CONVERSATION");
-      expect(body.relatedConversationIds).toEqual(["c1"]);
+      expect(body.conversationId).toBe("c1");
     });
   });
 

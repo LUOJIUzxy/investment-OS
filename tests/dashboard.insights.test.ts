@@ -19,17 +19,18 @@ describe("dashboard latestInsights", () => {
       source: "MANUAL",
       status: "DRAFT",
     });
+    // AD-22: relatedSkillIds no longer written by createInsight (edges via createLink).
+    // relatedSkillCount reads from the JSON column which defaults to "[]" → 0.
     await createInsight({
       title: "Newer insight",
       content: "y",
       source: "CONVERSATION",
       status: "GROWING",
       confidence: 4,
-      relatedSkillIds: ["s1", "s2"],
     });
     const d = await getDashboard();
     expect(d.latestInsights[0].title).toBe("Newer insight");
-    expect(d.latestInsights[0].relatedSkillCount).toBe(2);
+    expect(d.latestInsights[0].relatedSkillCount).toBe(0);
     expect(d.latestInsights[0].source).toBe("CONVERSATION");
     expect(d.latestInsights[0].confidence).toBe(4);
   });

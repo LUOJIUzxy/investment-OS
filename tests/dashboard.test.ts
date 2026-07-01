@@ -51,7 +51,6 @@ describe("getDashboard()", () => {
       name: "Buy on support",
       market: "US_STOCKS",
       strategyType: "LONG_TERM_VALUE",
-      relatedCaseIds: [],
     });
 
     const d = await getDashboard();
@@ -189,21 +188,18 @@ describe("getDashboard()", () => {
       name: "Base skill",
       market: "US_STOCKS",
       strategyType: "LONG_TERM_VALUE",
-      relatedCaseIds: [],
     });
     // Revise s1 → s2 supersedes s1
     const s2 = await reviseSkill(s1.id, {
       name: "Revised skill",
       market: "US_STOCKS",
       strategyType: "LONG_TERM_VALUE",
-      relatedCaseIds: [],
     });
     // s3 is an independent skill (no previous version)
     const s3 = await createSkill({
       name: "Independent skill",
       market: "A_SHARES",
       strategyType: "SHORT_TERM_SENTIMENT",
-      relatedCaseIds: [],
     });
 
     const d = await getDashboard();

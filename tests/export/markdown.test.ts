@@ -61,7 +61,6 @@ async function seedSkill() {
     strategyType: "SHORT_TERM_SENTIMENT",
     scenario: "Breakout day on high volume",
     executionRule: "Only enter after price holds above the breakout level",
-    relatedCaseIds: [],
   } as any);
 }
 

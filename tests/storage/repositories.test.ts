@@ -80,13 +80,11 @@ it("revises a skill into a new version", async () => {
     name: "Do not chase",
     market: "A_SHARES",
     strategyType: "SHORT_TERM_SENTIMENT",
-    relatedCaseIds: [],
   });
   const v2 = await reviseSkill(s.id, {
     name: "Do not chase after a high-volume breakout day",
     market: "A_SHARES",
     strategyType: "SHORT_TERM_SENTIMENT",
-    relatedCaseIds: [],
   });
   expect(v2.version).toBe(2);
   expect(v2.previousVersionId).toBe(s.id);
@@ -98,7 +96,6 @@ it("reviseSkill throws when previous skill does not exist", async () => {
       name: "Some skill",
       market: "US_STOCKS",
       strategyType: "LONG_TERM_VALUE",
-      relatedCaseIds: [],
     }),
   ).rejects.toThrow("Cannot revise: skill nonexistent-id not found");
 });

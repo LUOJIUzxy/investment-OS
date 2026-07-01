@@ -14,21 +14,23 @@ afterAll(async () => {
 });
 
 describe("principles storage", () => {
-  it("creates and reads back a principle with confidence + relation ids", async () => {
+  it("creates and reads back a principle with confidence", async () => {
+    // AD-22: relation arrays no longer written by createPrinciple — edges are
+    // created via createLink after the entity exists.
     const created = await createPrinciple({
       title: "Protect the Compounding Process",
       content: "One speculative decision can interrupt compounding.",
       status: "CONFIRMED",
       confidenceScore: 80,
       confidenceReason: "Recurring across reflections.",
-      relatedInsightIds: ["insight-a", "insight-b"],
     });
     const fetched = await getPrinciple(created.id);
     expect(fetched?.title).toBe("Protect the Compounding Process");
     expect(fetched?.status).toBe("CONFIRMED");
     expect(fetched?.confidenceScore).toBe(80);
-    expect(fetched?.relatedInsightIds).toBe('["insight-a","insight-b"]'); // JSON string (AD-9)
-    expect(fetched?.relatedSkillIds).toBe("[]"); // default
+    // Relation columns keep their DB defaults (dropped in Task 4).
+    expect(fetched?.relatedInsightIds).toBe("[]");
+    expect(fetched?.relatedSkillIds).toBe("[]");
   });
 
   it("defaults status to DRAFT and lists most-recent-first", async () => {

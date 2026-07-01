@@ -146,7 +146,6 @@ describe("applyKnowledgeUpdate (SKILL)", () => {
       name: "Buy on dip",
       market: "US_STOCKS",
       strategyType: "SHORT_TERM_SENTIMENT",
-      relatedCaseIds: [],
     });
     const res = await applyKnowledgeUpdate({
       targetType: "SKILL",
@@ -175,7 +174,6 @@ describe("applyKnowledgeUpdate (SKILL)", () => {
       name: "Size down as conviction falls",
       market: "US_STOCKS",
       strategyType: "LONG_TERM_VALUE",
-      relatedCaseIds: [],
     });
     const res = await applyKnowledgeUpdate({
       targetType: "SKILL",

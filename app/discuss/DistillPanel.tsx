@@ -445,7 +445,7 @@ function InsightCandidate({
         title,
         content,
         source: "CONVERSATION",
-        relatedConversationIds: [conversationId],
+        conversationId, // route creates CONVERSATION→INSIGHT edge (AD-22)
       });
       onAccepted();
     } catch (e) {

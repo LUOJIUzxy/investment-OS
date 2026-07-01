@@ -43,7 +43,6 @@ async function makeSkill(overrides: Record<string, unknown> = {}) {
     name: "Default Skill",
     market: "US_STOCKS",
     strategyType: "LONG_TERM_VALUE",
-    relatedCaseIds: [],
     ...overrides,
   } as any);
 }

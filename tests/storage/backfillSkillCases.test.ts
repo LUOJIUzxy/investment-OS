@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import { prisma } from "@/lib/storage/prisma";
-import { createSkill } from "@/lib/storage/skills";
 import { backfillKnowledgeLinks } from "@/lib/storage/knowledgeLinks";
 
 beforeEach(async () => {
@@ -13,11 +12,15 @@ afterAll(async () => {
 
 describe("backfill Skill.relatedCaseIds", () => {
   it("converts a skill's related case ids into SKILL RELATED_TO ACTION edges", async () => {
-    const skill = await createSkill({
-      name: "Wait for confirmation",
-      market: "US_STOCKS",
-      strategyType: "LONG_TERM_VALUE",
-      relatedCaseIds: ["act-1", "act-2"],
+    // AD-22: createSkill no longer writes relatedCaseIds; seed via prisma directly
+    // to simulate pre-migration rows that the backfill needs to handle.
+    const skill = await prisma.investmentSkill.create({
+      data: {
+        name: "Wait for confirmation",
+        market: "US_STOCKS",
+        strategyType: "LONG_TERM_VALUE",
+        relatedCaseIds: '["act-1","act-2"]',
+      },
     });
     const created = await backfillKnowledgeLinks();
     expect(created).toBeGreaterThanOrEqual(2);
@@ -34,11 +37,13 @@ describe("backfill Skill.relatedCaseIds", () => {
   });
 
   it("is idempotent — a second run adds none", async () => {
-    await createSkill({
-      name: "S",
-      market: "US_STOCKS",
-      strategyType: "LONG_TERM_VALUE",
-      relatedCaseIds: ["act-1"],
+    await prisma.investmentSkill.create({
+      data: {
+        name: "S",
+        market: "US_STOCKS",
+        strategyType: "LONG_TERM_VALUE",
+        relatedCaseIds: '["act-1"]',
+      },
     });
     await backfillKnowledgeLinks();
     expect(await backfillKnowledgeLinks()).toBe(0);
