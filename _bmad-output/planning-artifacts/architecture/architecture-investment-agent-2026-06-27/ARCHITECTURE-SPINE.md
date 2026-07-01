@@ -162,8 +162,13 @@ Phases: 1 (memory loop + confidence), 1.5 (InvestmentPrinciple), 2 (KnowledgeLin
 
 ### AD-17 — Relationship migration is staged, not big-bang
 
-**Binds:** the AD-9 `related*Ids` JSON-string arrays and `KnowledgeLink`. **Prevents:** a single ~19-file atomic cutover, and one page displaying a relationship twice.
-**Rule:** `KnowledgeLink` is the **source of truth for the graph**, effective immediately. The legacy AD-9 `related*Ids` arrays are **backfilled into `RELATED_TO` edges and keep being written** this phase; **column drop + reader cutover happen incrementally in a later cleanup phase**, not atomically. Any page that renders `KnowledgeLink` for a node **hides that node's legacy array rendering** to avoid double-display (the insight detail page is the first such page).
+**Binds:** the AD-9 `related*Ids` JSON-string arrays, every relationship write site, and every relationship reader. **Prevents:** a single ~19-file atomic cutover, one page displaying a relationship twice, AND a graph that goes stale between backfills because a new array write never became an edge.
+**Rule (amended):**
+
+1. **All new relationship writes MUST create `KnowledgeLink` edges at write time** — every site that writes a `related*Ids` array **dual-writes** the corresponding edge(s) via `createLink`, using a **single shared field→edge mapping** reused by the one-time backfill so backfilled and freshly-written edges are indistinguishable. The mapping uses the **canonical `LEGAL_EDGES` triple where one exists**, else `RELATED_TO`: `relatedConversationIds → CONVERSATION PRODUCED INSIGHT` (provenance; conversation is the source), `relatedPrincipleIds → INSIGHT SUPPORTS PRINCIPLE`, `Principle.relatedInsightIds → INSIGHT SUPPORTS PRINCIPLE`, `Principle.relatedSkillIds → SKILL IMPLEMENTS PRINCIPLE`; all other insight arrays → `INSIGHT RELATED_TO <target>`.
+2. **Legacy `related*Ids` arrays may be written only for backward compatibility and are deprecated** — kept in sync as a dual-write for existing array readers until the incremental Phase 2.5 cutover drops the columns; no new reader may depend on them.
+3. **Readers MUST use `KnowledgeLink` as the authoritative source** — a page that renders `KnowledgeLink` for a node hides that node's legacy array rendering (no double-display; the insight detail page is the first such page).
+   The one-time `db:backfill-links` script remains, but is now only for pre-existing rows / re-sync — it is not the mechanism that keeps the graph current (dual-write is).
 
 ## Consistency Conventions
 
@@ -228,8 +233,9 @@ package.json                      ~ + react-markdown (assistant/user message ren
 
 ## Deferred (not decided here)
 
-- **Phase 2.5 cleanup (AD-17):** flip the ~19 `related*Ids` read/write sites to `KnowledgeLink` subsystem-by-subsystem, then drop the array columns; backfill the remaining arrays (skills `relatedCaseIds`, decision-check id arrays).
-- **Phase 3:** applying `updatesToExistingKnowledge` mutations + `KnowledgeUpdateProposal`; `UPDATES`/`SUPERSEDES` edges; making edge metadata mutable (relaxing AD-16(d)).
+- **Phase 2.5 cleanup (AD-17):** migrate the remaining `related*Ids` **readers** to `KnowledgeLink` subsystem-by-subsystem (writes already dual-write per the amendment), extend dual-write to the remaining write sites (skills `relatedCaseIds`, decision-check id arrays), then drop the deprecated array columns.
+- **Phase 3:** applying `updatesToExistingKnowledge` mutations + `KnowledgeUpdateProposal`; `UPDATES`/`SUPERSEDES` edges; making edge metadata mutable (relaxing AD-16(d)); **edge removal / prune-on-update** (dual-write is additive today — a removed `related*Ids` id leaves its edge; `updateInsight` documents this).
+- **Migration hygiene (any mapping change):** the field→edge mapping is versioned only by convention — changing it (as the AD-17 amendment did: conversation `RELATED_TO`→`PRODUCED`) leaves old-mapping edges with distinct unique keys. A one-time cleanup (clear `KnowledgeLink`, re-run `db:backfill-links`) is required; the backfill script documents this caveat.
 - **Phase 4:** multi-hop BFS traversal over `KnowledgeLink` and **graph-based** `retrieveRelevantMemory` (the RAG swap AD-10/AD-15 keep the interface ready for); skill/principle evolution history.
 - `/principles` and principle/skill/pattern detail-page graph panels (insight page only so far) · cross-object search with status/source/confidence filters · streaming chat.
 - **Operational envelope unchanged:** local dev, single SQLite file, single user — no new infra.
