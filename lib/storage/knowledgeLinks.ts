@@ -394,5 +394,18 @@ export async function backfillKnowledgeLinks(): Promise<number> {
     );
   }
 
+  const skills = await prisma.investmentSkill.findMany();
+  for (const row of skills) {
+    for (const targetId of parseIds(row.relatedCaseIds)) {
+      await createLink({
+        sourceType: "SKILL",
+        sourceId: row.id,
+        targetType: "ACTION",
+        targetId,
+        relationType: "RELATED_TO",
+      });
+    }
+  }
+
   return (await prisma.knowledgeLink.count()) - countBefore;
 }
