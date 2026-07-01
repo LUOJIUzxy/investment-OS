@@ -30,6 +30,17 @@ export function listSkills() {
   });
 }
 
+export function updateSkillMeta(
+  id: string,
+  data: {
+    confidenceScore?: number;
+    deprecatedAt?: Date;
+    deprecatedReason?: string;
+  },
+) {
+  return prisma.investmentSkill.update({ where: { id }, data });
+}
+
 export async function reviseSkill(prevId: string, d: SkillData) {
   const prev = await prisma.investmentSkill.findUnique({
     where: { id: prevId },

@@ -21,6 +21,7 @@ interface Insight {
   relatedConversationIds: string;
   relatedReviewIds: string;
   updatedAt: string;
+  deprecatedReason?: string | null;
 }
 
 interface RelatedNode {
@@ -112,82 +113,99 @@ export default function InsightDetailPage() {
           ? ` · ${insight.tags.map((t) => t.name).join(", ")}`
           : ""}
       </div>
-
-      <Card>
-        {editing ? (
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <TextArea
-              label="Content"
-              value={content}
-              onChange={setContent}
-              rows={6}
-            />
-            <SelectField
-              label="Status"
-              value={status}
-              onChange={setStatus}
-              options={INSIGHT_STATUSES.map((s) => ({ value: s, label: s }))}
-            />
-            <SelectField
-              label="Confidence"
-              value={confidence}
-              onChange={setConfidence}
-              options={[
-                { value: "", label: "—" },
-                ...[1, 2, 3, 4, 5].map((n) => ({
-                  value: String(n),
-                  label: `${n}/5`,
-                })),
-              ]}
-            />
-            <div style={{ display: "flex", gap: 8 }}>
-              <button onClick={save} style={btn("var(--accent)")}>
-                Save
-              </button>
-              <button
-                onClick={() => setEditing(false)}
-                style={btn("var(--panel)")}
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        ) : (
-          <p style={{ whiteSpace: "pre-wrap" }}>{insight.content}</p>
-        )}
-      </Card>
-
-      {related.length > 0 && (
-        <Card title="Related knowledge">
-          {related.map((r) => (
-            <p key={r.linkId} style={{ fontSize: "0.8rem", margin: "4px 0" }}>
-              <span style={{ color: "var(--muted)" }}>
-                {r.direction === "out" ? "→" : "←"}{" "}
-                {r.relationType.toLowerCase().replace(/_/g, " ")} (
-                {r.node.type.toLowerCase()}):
-              </span>{" "}
-              {r.node.label}
-              {r.reason ? ` — ${r.reason}` : ""}
-            </p>
-          ))}
-        </Card>
-      )}
-
-      {error && (
-        <p role="alert" style={{ color: "var(--red)", fontSize: "0.85rem" }}>
-          {error}
+      {insight.status === "DEPRECATED" && (
+        <p
+          style={{
+            fontSize: "0.75rem",
+            color: "var(--muted)",
+            fontStyle: "italic",
+          }}
+        >
+          Deprecated
+          {insight.deprecatedReason ? ` — ${insight.deprecatedReason}` : ""}
         </p>
       )}
 
-      <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-        {!editing && (
-          <button onClick={() => setEditing(true)} style={btn("var(--accent)")}>
-            Edit
-          </button>
+      <div style={{ opacity: insight.status === "DEPRECATED" ? 0.6 : 1 }}>
+        <Card>
+          {editing ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <TextArea
+                label="Content"
+                value={content}
+                onChange={setContent}
+                rows={6}
+              />
+              <SelectField
+                label="Status"
+                value={status}
+                onChange={setStatus}
+                options={INSIGHT_STATUSES.map((s) => ({ value: s, label: s }))}
+              />
+              <SelectField
+                label="Confidence"
+                value={confidence}
+                onChange={setConfidence}
+                options={[
+                  { value: "", label: "—" },
+                  ...[1, 2, 3, 4, 5].map((n) => ({
+                    value: String(n),
+                    label: `${n}/5`,
+                  })),
+                ]}
+              />
+              <div style={{ display: "flex", gap: 8 }}>
+                <button onClick={save} style={btn("var(--accent)")}>
+                  Save
+                </button>
+                <button
+                  onClick={() => setEditing(false)}
+                  style={btn("var(--panel)")}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p style={{ whiteSpace: "pre-wrap" }}>{insight.content}</p>
+          )}
+        </Card>
+
+        {related.length > 0 && (
+          <Card title="Related knowledge">
+            {related.map((r) => (
+              <p key={r.linkId} style={{ fontSize: "0.8rem", margin: "4px 0" }}>
+                <span style={{ color: "var(--muted)" }}>
+                  {r.direction === "out" ? "→" : "←"}{" "}
+                  {r.relationType.toLowerCase().replace(/_/g, " ")} (
+                  {r.node.type.toLowerCase()}):
+                </span>{" "}
+                {r.node.label}
+                {r.reason ? ` — ${r.reason}` : ""}
+              </p>
+            ))}
+          </Card>
         )}
-        <button onClick={remove} style={btn("var(--red)")}>
-          Delete
-        </button>
+
+        {error && (
+          <p role="alert" style={{ color: "var(--red)", fontSize: "0.85rem" }}>
+            {error}
+          </p>
+        )}
+
+        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+          {!editing && (
+            <button
+              onClick={() => setEditing(true)}
+              style={btn("var(--accent)")}
+            >
+              Edit
+            </button>
+          )}
+          <button onClick={remove} style={btn("var(--red)")}>
+            Delete
+          </button>
+        </div>
       </div>
     </main>
   );

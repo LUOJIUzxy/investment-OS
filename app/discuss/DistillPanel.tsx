@@ -58,6 +58,8 @@ interface UpdateSuggestion {
   updateType: string;
   proposedChange: string;
   reason: string;
+  targetTitle?: string;
+  confidenceScore?: number;
 }
 interface DistillResult {
   conversationSummary: string;
@@ -293,23 +295,120 @@ export default function DistillPanel({
                   </p>
                 );
               })}
-              {result.updatesToExistingKnowledge.map((u, idx) => {
-                const href = hrefFor(u.targetType, u.targetId);
-                return (
-                  <p key={`u${idx}`} style={{ fontSize: "0.8rem" }}>
-                    {u.updateType}: {u.proposedChange}{" "}
-                    {href && (
-                      <Link href={href} style={{ color: "var(--accent)" }}>
-                        view on target →
-                      </Link>
-                    )}
-                  </p>
-                );
-              })}
+              {result.updatesToExistingKnowledge.map((u, idx) => (
+                <UpdateProposal
+                  key={`u${idx}`}
+                  u={u}
+                  conversationId={conversationId}
+                  done={done[`u${idx}`]}
+                  onDone={() => mark(`u${idx}`)}
+                />
+              ))}
             </Card>
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function UpdateProposal({
+  u,
+  conversationId,
+  done,
+  onDone,
+}: {
+  u: UpdateSuggestion;
+  conversationId: string;
+  done?: boolean;
+  onDone: () => void;
+}) {
+  const [change, setChange] = useState(u.proposedChange);
+  const [dismissed, setDismissed] = useState(false);
+  const [error, setError] = useState("");
+  const [applying, setApplying] = useState(false);
+  const href = hrefFor(u.targetType, u.targetId);
+  if (dismissed || done)
+    return (
+      <p style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+        {done
+          ? `Applied ${u.updateType} to ${u.targetTitle ?? u.targetType}`
+          : "Rejected"}
+      </p>
+    );
+  return (
+    <div
+      style={{
+        fontSize: "0.8rem",
+        margin: "6px 0",
+        borderTop: "1px solid var(--panel)",
+        paddingTop: 6,
+      }}
+    >
+      <div style={{ color: "var(--muted)" }}>
+        {u.updateType} → {u.targetTitle ?? u.targetType}
+        {typeof u.confidenceScore === "number"
+          ? ` · ${u.confidenceScore}%`
+          : ""}
+        {href && (
+          <>
+            {" "}
+            <Link href={href} style={{ color: "var(--accent)" }}>
+              view target →
+            </Link>
+          </>
+        )}
+      </div>
+      <textarea
+        aria-label="Proposed change"
+        value={change}
+        onChange={(e) => setChange(e.target.value)}
+        rows={2}
+        style={{
+          width: "100%",
+          marginTop: 4,
+          background: "var(--bg)",
+          color: "var(--text)",
+          border: "1px solid var(--panel)",
+          borderRadius: 6,
+          padding: "0.3rem",
+        }}
+      />
+      {error && (
+        <p role="alert" style={{ color: "var(--red)" }}>
+          {error}
+        </p>
+      )}
+      <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+        <button
+          type="button"
+          disabled={applying}
+          onClick={async () => {
+            setError("");
+            setApplying(true);
+            try {
+              await postJSON("/api/knowledge-updates", {
+                targetType: u.targetType,
+                targetId: u.targetId,
+                updateType: u.updateType,
+                proposedChange: change,
+                reason: u.reason,
+                confidenceScore: u.confidenceScore,
+                conversationId,
+              });
+              onDone();
+            } catch (e) {
+              setError(e instanceof Error ? e.message : "Apply failed");
+              setApplying(false);
+            }
+          }}
+        >
+          Apply update
+        </button>
+        <button type="button" onClick={() => setDismissed(true)}>
+          Reject
+        </button>
+      </div>
     </div>
   );
 }

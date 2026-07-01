@@ -1,0 +1,199 @@
+import { describe, it, expect, beforeEach, afterAll } from "vitest";
+import { prisma } from "@/lib/storage/prisma";
+import { createInsight, getInsight } from "@/lib/storage/insights";
+import { createPrinciple, getPrinciple } from "@/lib/storage/principles";
+import { createSkill, getSkill } from "@/lib/storage/skills";
+import { applyKnowledgeUpdate } from "@/lib/storage/knowledgeUpdates";
+import { getLinksFor } from "@/lib/storage/knowledgeLinks";
+
+beforeEach(async () => {
+  await prisma.knowledgeLink.deleteMany();
+  await prisma.investmentInsight.deleteMany();
+  await prisma.investmentPrinciple.deleteMany();
+  await prisma.investmentSkill.deleteMany();
+});
+afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+async function seedInsight() {
+  return createInsight({
+    title: "Protect compounding",
+    content: "Discipline sustains it.",
+    source: "MANUAL",
+    status: "GROWING",
+  });
+}
+
+describe("applyKnowledgeUpdate (INSIGHT)", () => {
+  it("APPEND appends to content and adds a CONVERSATION UPDATES INSIGHT edge", async () => {
+    const ins = await seedInsight();
+    const res = await applyKnowledgeUpdate({
+      targetType: "INSIGHT",
+      targetId: ins.id,
+      updateType: "APPEND",
+      proposedChange: "Speculation interrupts it.",
+      conversationId: "c1",
+    });
+    expect(res.ok).toBe(true);
+    const after = await getInsight(ins.id);
+    expect(after?.content).toContain("Discipline sustains it.");
+    expect(after?.content).toContain("Speculation interrupts it.");
+    const links = await getLinksFor("INSIGHT", ins.id);
+    expect(
+      links.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c1" &&
+          l.relationType === "UPDATES",
+      ),
+    ).toBe(true);
+  });
+
+  it("CONFIRM advances status and raises confidenceScore + CONFIRMS edge", async () => {
+    const ins = await seedInsight();
+    await applyKnowledgeUpdate({
+      targetType: "INSIGHT",
+      targetId: ins.id,
+      updateType: "CONFIRM",
+      proposedChange: "reaffirmed",
+      confidenceScore: 85,
+      conversationId: "c1",
+    });
+    const after = await getInsight(ins.id);
+    expect(after?.status).toBe("CONFIRMED");
+    expect(after?.confidenceScore).toBe(85);
+    const links = await getLinksFor("INSIGHT", ins.id);
+    expect(
+      links.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c1" &&
+          l.relationType === "CONFIRMS",
+      ),
+    ).toBe(true);
+  });
+
+  it("DEPRECATE marks (never deletes) + DEPRECATES edge", async () => {
+    const ins = await seedInsight();
+    await applyKnowledgeUpdate({
+      targetType: "INSIGHT",
+      targetId: ins.id,
+      updateType: "DEPRECATE",
+      proposedChange: "superseded by a better framing",
+      conversationId: "c1",
+    });
+    const after = await getInsight(ins.id);
+    expect(after).not.toBeNull(); // node still exists
+    expect(after?.status).toBe("DEPRECATED");
+    expect(after?.deprecatedAt).toBeTruthy();
+    const links = await getLinksFor("INSIGHT", ins.id);
+    expect(
+      links.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c1" &&
+          l.relationType === "DEPRECATES",
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects an unsupported (targetType, updateType) pair", async () => {
+    const res = await applyKnowledgeUpdate({
+      targetType: "SKILL",
+      targetId: "s1",
+      updateType: "APPEND",
+      proposedChange: "x",
+      conversationId: "c1",
+    });
+    expect(res.ok).toBe(false);
+  });
+});
+
+describe("applyKnowledgeUpdate (PRINCIPLE)", () => {
+  it("APPEND appends to content and adds a CONVERSATION UPDATES PRINCIPLE edge", async () => {
+    const principle = await createPrinciple({
+      title: "Cut losses quickly",
+      content: "Exit when the thesis breaks.",
+      status: "DRAFT",
+    });
+    const res = await applyKnowledgeUpdate({
+      targetType: "PRINCIPLE",
+      targetId: principle.id,
+      updateType: "APPEND",
+      proposedChange: "Never average down on broken theses.",
+      conversationId: "c1",
+    });
+    expect(res.ok).toBe(true);
+    const after = await getPrinciple(principle.id);
+    expect(after?.content).toContain("Exit when the thesis breaks.");
+    expect(after?.content).toContain("Never average down on broken theses.");
+    const links = await getLinksFor("PRINCIPLE", principle.id);
+    expect(
+      links.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c1" &&
+          l.relationType === "UPDATES",
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("applyKnowledgeUpdate (SKILL)", () => {
+  it("DEPRECATE marks skill (never deletes) with deprecatedAt + CONVERSATION DEPRECATES SKILL edge", async () => {
+    const skill = await createSkill({
+      name: "Buy on dip",
+      market: "US_STOCKS",
+      strategyType: "SHORT_TERM_SENTIMENT",
+      relatedCaseIds: [],
+    });
+    const res = await applyKnowledgeUpdate({
+      targetType: "SKILL",
+      targetId: skill.id,
+      updateType: "DEPRECATE",
+      proposedChange: "outdated",
+      conversationId: "c1",
+    });
+    expect(res.ok).toBe(true);
+    const after = await getSkill(skill.id);
+    expect(after).not.toBeNull(); // node still exists (not deleted)
+    expect(after?.deprecatedAt).toBeTruthy();
+    const links = await getLinksFor("SKILL", skill.id);
+    expect(
+      links.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c1" &&
+          l.relationType === "DEPRECATES",
+      ),
+    ).toBe(true);
+  });
+
+  it("CONFIRM with no confidenceScore succeeds (no empty-data update) and records a CONFIRMS edge", async () => {
+    const skill = await createSkill({
+      name: "Size down as conviction falls",
+      market: "US_STOCKS",
+      strategyType: "LONG_TERM_VALUE",
+      relatedCaseIds: [],
+    });
+    const res = await applyKnowledgeUpdate({
+      targetType: "SKILL",
+      targetId: skill.id,
+      updateType: "CONFIRM",
+      proposedChange: "reaffirmed",
+      conversationId: "c1",
+      // no confidenceScore — nothing to mutate; must not throw
+    });
+    expect(res.ok).toBe(true);
+    const links = await getLinksFor("SKILL", skill.id);
+    expect(
+      links.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c1" &&
+          l.relationType === "CONFIRMS",
+      ),
+    ).toBe(true);
+  });
+});

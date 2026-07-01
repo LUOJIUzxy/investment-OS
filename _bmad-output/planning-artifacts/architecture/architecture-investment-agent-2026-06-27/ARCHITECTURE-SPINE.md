@@ -170,6 +170,21 @@ Phases: 1 (memory loop + confidence), 1.5 (InvestmentPrinciple), 2 (KnowledgeLin
 3. **Readers MUST use `KnowledgeLink` as the authoritative source** — a page that renders `KnowledgeLink` for a node hides that node's legacy array rendering (no double-display; the insight detail page is the first such page).
    The one-time `db:backfill-links` script remains, but is now only for pre-existing rows / re-sync — it is not the mechanism that keeps the graph current (dual-write is).
 
+### AD-18 — Update proposals are ephemeral drafts, applied in place, provenance via edges (Phase 3)
+
+**Binds:** the `updatesToExistingKnowledge` contract, the apply path, the target entity repos. **Prevents:** a persisted proposal/status machine, a second under-validated mutation path, silent auto-apply, and lossy edits with no trace.
+**Rule:** `updatesToExistingKnowledge` are **transient drafts** (AD-6/AD-11 — not persisted, not auto-applied; **no `KnowledgeUpdateProposal` table, no status FSM, no review-later queue**). On explicit user accept, the update mutates the target **IN PLACE** through that entity's repo, **re-validated with the entity's input Zod** (AD-6/AD-7). `updateType`: `APPEND` (`content += proposedChange`), `REVISE` (`content = proposedChange` — **destructive of prior text; no version history until Phase 4**), `CONFIRM` (advance status toward `CONFIRMED` and/or raise `confidenceScore`), `DEPRECATE` (mark deprecated — see AD-20). **MERGE is not a distinct updateType** — deduping a near-duplicate new candidate into an existing object is realized as an `APPEND` proposal that replaces the would-be new candidate; two-existing-node merge is deferred. Applies to content-shaped targets (Insight, Principle) for APPEND/REVISE; CONFIRM/DEPRECATE apply to all four knowledge types. `UpdateSuggestion` carries `confidenceScore` (0–100, AD-13); the provider decides create-vs-update (Anthropic primary; `FallbackProvider` deterministic — a near-duplicate proposes `APPEND` instead of a new object).
+
+### AD-19 — Search-before-propose reuses the AD-10 retrieval interface across knowledge types (Phase 3)
+
+**Binds:** `distillConversation`, `DistillContext`, `lib/search`, the distill route. **Prevents:** distillation inventing a parallel similarity mechanism, or proposing updates against a partial view of existing knowledge.
+**Rule:** Before emitting candidates, distillation searches existing knowledge through the **stable AD-10 `findRelated*` interface**, extended to Insight + Principle (keyword now, RAG-swappable per AD-15). `DistillContext` carries the related-* arrays (`relatedInsights` live; `relatedPrinciples` added; skill/pattern arrays already stubbed). The provider reasons over that context to choose create-new vs propose-update.
+
+### AD-20 — Deprecation marks, never deletes; apply adds only provenance edges (Phase 3)
+
+**Binds:** the apply path, `createLink`, `KNOWLEDGE_RELATION_TYPES`/`LEGAL_EDGES`, the deprecation fields. **Prevents:** a DEPRECATE destroying a node or orphaning its edges; the update flow leaking edge-mutation semantics.
+**Rule:** `DEPRECATE` **never deletes** the target — it marks it: Insight/Principle set `status = "DEPRECATED"` (existing enum) **plus** `deprecatedAt`/`deprecatedReason`; Skill/MistakePattern (no status enum) use `deprecatedAt`/`deprecatedReason` (present ⇒ deprecated). Existing edges **remain**; deprecated nodes are deemphasized on read, not hidden. Applying any update **only ADDS** a KnowledgeLink edge via `createLink` (AD-16) whose relation is derived from `updateType` — `APPEND`/`REVISE` → `UPDATES`, `CONFIRM` → `CONFIRMS`, `DEPRECATE` → `DEPRECATES` (new relation-enum value) — with **source = the distilled `CONVERSATION`**, target = the mutated node. New `LEGAL_EDGES` triples (`CONVERSATION {UPDATES|CONFIRMS|DEPRECATES} {INSIGHT|PRINCIPLE|SKILL|MISTAKE_PATTERN}`). **No edge is deleted, rewritten, or re-pointed** — AD-16(d) stays intact; true edge revision + prune-on-update remain Phase 4.
+
 ## Consistency Conventions
 
 - **Naming/structure mirror existing slices.** Route dirs `app/api/conversations`,
