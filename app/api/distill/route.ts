@@ -2,7 +2,7 @@ import { getConversation, listMessages } from "@/lib/storage/conversations";
 import { readJsonBody } from "@/lib/api/json";
 import { getProvider } from "@/lib/ai";
 import { DISTILL_MESSAGE_WINDOW } from "@/lib/ai/provider";
-import { findRelatedInsights, findRelatedPrinciples } from "@/lib/search";
+import { graphAugmentedKnowledge } from "@/lib/memory";
 
 /**
  * POST /api/distill  { conversationId }
@@ -49,14 +49,39 @@ export async function POST(req: Request) {
       .map((m) => m.content)
       .join(" ")
       .slice(0, 500);
-    const [relatedInsights, relatedPrinciples] = await Promise.all([
-      findRelatedInsights({ q: seedText }),
-      findRelatedPrinciples({ q: seedText }),
-    ]);
+
+    // limit 5 preserves the dedup/update-matching breadth the distill route had
+    // under the prior findRelated* helpers (retrieveRelevantMemory keeps its default 3).
+    const g = await graphAugmentedKnowledge({
+      latestUserMessage: seedText,
+      limit: 5,
+    });
 
     const result = await getProvider().distillConversation(conversation, {
-      relatedInsights,
-      relatedPrinciples,
+      relatedInsights: g.insights.map((i) => ({
+        id: i.id,
+        title: i.title,
+        content: i.content,
+      })),
+      relatedPrinciples: g.principles.map((p) => ({
+        id: p.id,
+        title: p.title,
+        content: p.content,
+      })),
+      relatedSkills: g.skills.map((s) => ({
+        skill: {
+          id: s.id,
+          name: s.name,
+          market: s.market,
+          strategyType: s.strategyType,
+        },
+        score: 0,
+      })),
+      relatedPatterns: g.mistakePatterns.map((p) => ({
+        id: p.id,
+        key: p.key,
+        name: p.name,
+      })),
     });
     return Response.json({ ...result, truncated });
   } catch (err) {
