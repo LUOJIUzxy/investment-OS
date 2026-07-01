@@ -49,6 +49,10 @@ describe("DistillPanel update proposals", () => {
     render(<DistillPanel conversationId="c1" />);
     fireEvent.click(screen.getByRole("button", { name: /distill knowledge/i }));
     await waitFor(() => screen.getByRole("button", { name: /Apply update/i }));
+    // Edit the proposed change, then Apply — the POST must carry the EDITED text.
+    fireEvent.change(screen.getByLabelText(/proposed change/i), {
+      target: { value: "edited: speculation interrupts compounding" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /Apply update/i }));
     await waitFor(() => {
       const call = mockFetch.mock.calls.find(
@@ -60,6 +64,10 @@ describe("DistillPanel update proposals", () => {
       expect(body.targetId).toBe("i1");
       expect(body.updateType).toBe("APPEND");
       expect(body.conversationId).toBe("c1");
+      // locks that the edited textarea state (not the original proposal) is sent
+      expect(body.proposedChange).toBe(
+        "edited: speculation interrupts compounding",
+      );
     });
   });
 });
