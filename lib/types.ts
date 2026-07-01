@@ -173,6 +173,8 @@ export const InsightInput = z.object({
   confidence: z.number().int().min(1).max(5).optional(),
   confidenceScore: z.number().int().min(0).max(100).optional(),
   confidenceReason: z.string().optional(),
+  deprecatedAt: z.coerce.date().optional(),
+  deprecatedReason: z.string().optional(),
   tags: z.array(z.string()).optional(),
   relatedActionIds: z.array(z.string()).optional(),
   relatedReviewIds: z.array(z.string()).optional(),
@@ -199,6 +201,8 @@ export const PrincipleInput = z.object({
   status: z.enum(PRINCIPLE_STATUSES).default("DRAFT"),
   confidenceScore: z.number().int().min(0).max(100).optional(),
   confidenceReason: z.string().optional(),
+  deprecatedAt: z.coerce.date().optional(),
+  deprecatedReason: z.string().optional(),
   relatedInsightIds: z.array(z.string()).optional(),
   relatedSkillIds: z.array(z.string()).optional(),
 });
@@ -229,6 +233,7 @@ export const KNOWLEDGE_RELATION_TYPES = [
   "CONFIRMS",
   "UPDATES",
   "SUPERSEDES",
+  "DEPRECATES",
   "RELATED_TO",
   "DERIVED_FROM",
   "MENTIONS",
@@ -244,6 +249,19 @@ export const LEGAL_EDGES = [
   "SKILL IMPLEMENTS PRINCIPLE",
   "ACTION VIOLATES SKILL",
   "REVIEW CONFIRMS MISTAKE_PATTERN",
+  // Phase 3 provenance (AD-20): a distilled conversation updates/confirms/deprecates a knowledge node
+  "CONVERSATION UPDATES INSIGHT",
+  "CONVERSATION UPDATES PRINCIPLE",
+  "CONVERSATION UPDATES SKILL",
+  "CONVERSATION UPDATES MISTAKE_PATTERN",
+  "CONVERSATION CONFIRMS INSIGHT",
+  "CONVERSATION CONFIRMS PRINCIPLE",
+  "CONVERSATION CONFIRMS SKILL",
+  "CONVERSATION CONFIRMS MISTAKE_PATTERN",
+  "CONVERSATION DEPRECATES INSIGHT",
+  "CONVERSATION DEPRECATES PRINCIPLE",
+  "CONVERSATION DEPRECATES SKILL",
+  "CONVERSATION DEPRECATES MISTAKE_PATTERN",
 ] as const;
 
 export const KnowledgeLinkInput = z.object({
@@ -256,3 +274,14 @@ export const KnowledgeLinkInput = z.object({
   confidenceScore: z.number().int().min(0).max(100).optional(),
 });
 export type KnowledgeLinkInputT = z.infer<typeof KnowledgeLinkInput>;
+
+export const KnowledgeUpdateInput = z.object({
+  targetType: z.enum(["INSIGHT", "PRINCIPLE", "SKILL", "MISTAKE_PATTERN"]),
+  targetId: z.string().min(1),
+  updateType: z.enum(["APPEND", "REVISE", "CONFIRM", "DEPRECATE"]),
+  proposedChange: z.string().min(1),
+  reason: z.string().optional(),
+  confidenceScore: z.number().int().min(0).max(100).optional(),
+  conversationId: z.string().min(1), // provenance edge source
+});
+export type KnowledgeUpdateInputT = z.infer<typeof KnowledgeUpdateInput>;

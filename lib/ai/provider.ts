@@ -197,6 +197,8 @@ export interface UpdateSuggestion {
   updateType: "APPEND" | "REVISE" | "DEPRECATE" | "CONFIRM";
   proposedChange: string;
   reason: string;
+  targetTitle?: string;
+  confidenceScore?: number;
 }
 
 export interface KnowledgeDistillationResult {
@@ -273,6 +275,8 @@ export const DistillResultSchema = z.object({
       updateType: z.enum(["APPEND", "REVISE", "DEPRECATE", "CONFIRM"]),
       proposedChange: z.string(),
       reason: z.string(),
+      targetTitle: z.string().optional(),
+      confidenceScore: z.number().int().min(0).max(100).optional(),
     }),
   ),
 });
@@ -284,6 +288,7 @@ export interface ConversationForAI {
 }
 export interface DistillContext {
   relatedInsights: { id: string; title: string; content: string }[];
+  relatedPrinciples?: { id: string; title: string; content: string }[];
   relatedActions?: ScoredAction[];
   relatedReviews?: { id: string; [key: string]: unknown }[];
   relatedSkills?: ScoredSkill[];
