@@ -23,7 +23,6 @@ interface Skill {
   executionRule?: string | null;
   riskWarning?: string | null;
   invalidationCondition?: string | null;
-  relatedCaseIds: string; // JSON string in DB response
   confidence?: number | null;
   version: number;
   previousVersionId?: string | null;
@@ -32,18 +31,16 @@ interface Skill {
   updatedAt: string;
 }
 
-function parseRelatedCaseIds(raw: string | string[]): string[] {
-  if (Array.isArray(raw)) return raw;
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return raw ? [raw] : [];
-  }
+interface RelatedNode {
+  linkId: string;
+  relationType: string;
+  reason: string | null;
+  confidenceScore: number | null;
+  direction: "out" | "in";
+  node: { type: string; id: string; label: string };
 }
 
 function skillToFormState(skill: Skill): SkillFormState {
-  const ids = parseRelatedCaseIds(skill.relatedCaseIds);
   return {
     name: skill.name,
     market: skill.market,
@@ -55,7 +52,7 @@ function skillToFormState(skill: Skill): SkillFormState {
     executionRule: skill.executionRule ?? "",
     riskWarning: skill.riskWarning ?? "",
     invalidationCondition: skill.invalidationCondition ?? "",
-    relatedCaseIds: ids.join(", "),
+    relatedCaseIds: "",
     confidence: skill.confidence != null ? String(skill.confidence) : "",
   };
 }
@@ -102,6 +99,7 @@ export default function SkillDetailPage() {
   const [newerVersions, setNewerVersions] = useState<Skill[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [related, setRelated] = useState<RelatedNode[]>([]);
 
   // Evolve form state
   const [showEvolve, setShowEvolve] = useState(false);
@@ -128,6 +126,13 @@ export default function SkillDetailPage() {
         );
       })
       .finally(() => setLoading(false));
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    getJSON<RelatedNode[]>(`/api/knowledge-links?type=SKILL&id=${id}`)
+      .then(setRelated)
+      .catch(() => setRelated([]));
   }, [id]);
 
   function patchEvolve(p: Partial<SkillFormState>) {
@@ -182,7 +187,7 @@ export default function SkillDetailPage() {
     );
   }
 
-  const relatedIds = parseRelatedCaseIds(skill.relatedCaseIds);
+  const relatedCases = related.filter((r) => r.node.type === "ACTION");
 
   return (
     <div
@@ -294,7 +299,7 @@ export default function SkillDetailPage() {
           />
           <DetailRow label="Positive Example" value={skill.positiveExample} />
           <DetailRow label="Negative Example" value={skill.negativeExample} />
-          {relatedIds.length > 0 && (
+          {relatedCases.length > 0 && (
             <div>
               <span
                 style={{
@@ -310,22 +315,33 @@ export default function SkillDetailPage() {
                 style={{
                   marginTop: "0.25rem",
                   display: "flex",
-                  flexWrap: "wrap",
-                  gap: "0.4rem",
+                  flexDirection: "column",
+                  gap: "0.5rem",
                 }}
               >
-                {relatedIds.map((caseId) => (
-                  <Link
-                    key={caseId}
-                    href={`/actions/${caseId}`}
-                    style={{
-                      fontSize: "0.8125rem",
-                      color: "var(--accent)",
-                      fontFamily: "monospace",
-                    }}
-                  >
-                    {caseId}
-                  </Link>
+                {relatedCases.map((r) => (
+                  <div key={r.linkId} style={{ fontSize: "0.8rem" }}>
+                    <Link
+                      href={`/actions/${r.node.id}`}
+                      style={{
+                        color: "var(--accent)",
+                        textDecoration: "none",
+                      }}
+                    >
+                      {r.node.label}
+                    </Link>
+                    {r.reason && (
+                      <p
+                        style={{
+                          color: "var(--muted)",
+                          fontSize: "0.75rem",
+                          marginTop: "0.25rem",
+                        }}
+                      >
+                        {r.reason}
+                      </p>
+                    )}
+                  </div>
                 ))}
               </div>
             </div>

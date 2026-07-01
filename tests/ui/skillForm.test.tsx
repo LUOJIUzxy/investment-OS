@@ -183,7 +183,12 @@ describe("SkillDetailPage — evolve form", () => {
         ok: true,
         json: async () => [mockSkill],
       })
-      // Third call: POST /api/skills/skill-abc (revise)
+      // Third call: GET /api/knowledge-links?type=SKILL&id=skill-abc
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      })
+      // Fourth call: POST /api/skills/skill-abc (revise)
       .mockResolvedValueOnce({
         ok: true,
         json: async () => revisedSkill,
