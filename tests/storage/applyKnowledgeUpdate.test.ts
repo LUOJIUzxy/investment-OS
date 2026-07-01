@@ -1,12 +1,16 @@
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import { prisma } from "@/lib/storage/prisma";
 import { createInsight, getInsight } from "@/lib/storage/insights";
+import { createPrinciple, getPrinciple } from "@/lib/storage/principles";
+import { createSkill, getSkill } from "@/lib/storage/skills";
 import { applyKnowledgeUpdate } from "@/lib/storage/knowledgeUpdates";
 import { getLinksFor } from "@/lib/storage/knowledgeLinks";
 
 beforeEach(async () => {
   await prisma.knowledgeLink.deleteMany();
   await prisma.investmentInsight.deleteMany();
+  await prisma.investmentPrinciple.deleteMany();
+  await prisma.investmentSkill.deleteMany();
 });
 afterAll(async () => {
   await prisma.$disconnect();
@@ -103,5 +107,66 @@ describe("applyKnowledgeUpdate (INSIGHT)", () => {
       conversationId: "c1",
     });
     expect(res.ok).toBe(false);
+  });
+});
+
+describe("applyKnowledgeUpdate (PRINCIPLE)", () => {
+  it("APPEND appends to content and adds a CONVERSATION UPDATES PRINCIPLE edge", async () => {
+    const principle = await createPrinciple({
+      title: "Cut losses quickly",
+      content: "Exit when the thesis breaks.",
+      status: "DRAFT",
+    });
+    const res = await applyKnowledgeUpdate({
+      targetType: "PRINCIPLE",
+      targetId: principle.id,
+      updateType: "APPEND",
+      proposedChange: "Never average down on broken theses.",
+      conversationId: "c1",
+    });
+    expect(res.ok).toBe(true);
+    const after = await getPrinciple(principle.id);
+    expect(after?.content).toContain("Exit when the thesis breaks.");
+    expect(after?.content).toContain("Never average down on broken theses.");
+    const links = await getLinksFor("PRINCIPLE", principle.id);
+    expect(
+      links.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c1" &&
+          l.relationType === "UPDATES",
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("applyKnowledgeUpdate (SKILL)", () => {
+  it("DEPRECATE marks skill (never deletes) with deprecatedAt + CONVERSATION DEPRECATES SKILL edge", async () => {
+    const skill = await createSkill({
+      name: "Buy on dip",
+      market: "US_STOCKS",
+      strategyType: "SHORT_TERM_SENTIMENT",
+      relatedCaseIds: [],
+    });
+    const res = await applyKnowledgeUpdate({
+      targetType: "SKILL",
+      targetId: skill.id,
+      updateType: "DEPRECATE",
+      proposedChange: "outdated",
+      conversationId: "c1",
+    });
+    expect(res.ok).toBe(true);
+    const after = await getSkill(skill.id);
+    expect(after).not.toBeNull(); // node still exists (not deleted)
+    expect(after?.deprecatedAt).toBeTruthy();
+    const links = await getLinksFor("SKILL", skill.id);
+    expect(
+      links.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c1" &&
+          l.relationType === "DEPRECATES",
+      ),
+    ).toBe(true);
   });
 });

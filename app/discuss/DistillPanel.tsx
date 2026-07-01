@@ -326,6 +326,7 @@ function UpdateProposal({
   const [change, setChange] = useState(u.proposedChange);
   const [dismissed, setDismissed] = useState(false);
   const [error, setError] = useState("");
+  const [applying, setApplying] = useState(false);
   const href = hrefFor(u.targetType, u.targetId);
   if (dismissed || done)
     return (
@@ -381,8 +382,10 @@ function UpdateProposal({
       <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
         <button
           type="button"
+          disabled={applying}
           onClick={async () => {
             setError("");
+            setApplying(true);
             try {
               await postJSON("/api/knowledge-updates", {
                 targetType: u.targetType,
@@ -396,6 +399,7 @@ function UpdateProposal({
               onDone();
             } catch (e) {
               setError(e instanceof Error ? e.message : "Apply failed");
+              setApplying(false);
             }
           }}
         >

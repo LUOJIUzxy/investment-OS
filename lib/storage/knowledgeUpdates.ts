@@ -4,6 +4,7 @@ import { getSkill } from "./skills";
 import { updateSkillMeta } from "./skills";
 import { getMistakePattern, updateMistakePattern } from "./patterns";
 import { createLink } from "./knowledgeLinks";
+import { InsightInput, PrincipleInput } from "@/lib/types";
 import type { KnowledgeUpdateInputT } from "@/lib/types";
 
 type ApplyResult = { ok: true } | { ok: false; error: string };
@@ -66,9 +67,18 @@ export async function applyKnowledgeUpdate(
         patch.deprecatedAt = now;
         patch.deprecatedReason = proposedChange;
       }
-      // Route through the entity repo → re-validated by that entity's Zod at the API/repo layer.
-      if (targetType === "INSIGHT") await updateInsight(targetId, patch);
-      else await updatePrinciple(targetId, patch);
+      // Validate the patch with the entity's Zod (partial) before mutating (AD-6/AD-18).
+      // InsightInput.partial()/PrincipleInput.partial() enforces field contracts
+      // (content is a non-empty string, status is a valid enum, confidenceScore 0–100,
+      // deprecatedAt is a date) on only the fields being updated.
+      // parse() throws on invalid input — caught below → returns { ok: false, error } (→ route 400).
+      if (targetType === "INSIGHT") {
+        const validated = InsightInput.partial().parse(patch);
+        await updateInsight(targetId, validated);
+      } else {
+        const validated = PrincipleInput.partial().parse(patch);
+        await updatePrinciple(targetId, validated);
+      }
     } else {
       // SKILL | MISTAKE_PATTERN — CONFIRM/DEPRECATE only (content ops rejected above).
       const target =
