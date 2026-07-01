@@ -198,7 +198,10 @@ export async function graphAugmentedKnowledge(input: {
       if (ca !== cb) return cb - ca; // higher confidence
       const ra = a.entry!.row.updatedAt.getTime();
       const rb = b.entry!.row.updatedAt.getTime();
-      return rb - ra; // more recent
+      if (rb !== ra) return rb - ra; // more recent
+      // deterministic final tie-break: without it, an all-equal tie falls back
+      // to Map/DB insertion order (same flake class as listConversations).
+      return a.c.id < b.c.id ? -1 : a.c.id > b.c.id ? 1 : 0;
     });
     return hydrated.slice(0, limit).map((x) => x.entry!.row);
   }

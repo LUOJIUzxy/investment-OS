@@ -81,9 +81,14 @@ export async function expandKnowledgeGraph(
       string,
       { type: string; id: string; hops: number; edgeWeight: number }
     >();
-    for (const node of frontier) {
-      const links = await getLinksFor(node.type, node.id);
-      for (const l of links) {
+    // Fetch the whole frontier's links in parallel (one round-trip per node,
+    // concurrently), then process in-memory — avoids sequential await latency.
+    const linkLists = await Promise.all(
+      frontier.map((node) => getLinksFor(node.type, node.id)),
+    );
+    for (let fi = 0; fi < frontier.length; fi++) {
+      const node = frontier[fi];
+      for (const l of linkLists[fi]) {
         // The neighbor is whichever end is NOT the current node.
         const isOut = l.sourceType === node.type && l.sourceId === node.id;
         const nType = isOut ? l.targetType : l.sourceType;
@@ -113,7 +118,7 @@ export async function expandKnowledgeGraph(
           edgeWeight: entry.edgeWeight,
         });
       }
-      if (visited.size > maxNodes) break outer;
+      if (visited.size >= maxNodes) break outer; // strict cap (see maxNodes doc)
     }
     frontier = next;
   }

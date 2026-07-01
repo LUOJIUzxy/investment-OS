@@ -50,7 +50,12 @@ export async function POST(req: Request) {
       .join(" ")
       .slice(0, 500);
 
-    const g = await graphAugmentedKnowledge({ latestUserMessage: seedText });
+    // limit 5 preserves the dedup/update-matching breadth the distill route had
+    // under the prior findRelated* helpers (retrieveRelevantMemory keeps its default 3).
+    const g = await graphAugmentedKnowledge({
+      latestUserMessage: seedText,
+      limit: 5,
+    });
 
     const result = await getProvider().distillConversation(conversation, {
       relatedInsights: g.insights.map((i) => ({
