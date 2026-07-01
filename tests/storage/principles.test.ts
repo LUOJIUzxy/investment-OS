@@ -28,9 +28,6 @@ describe("principles storage", () => {
     expect(fetched?.title).toBe("Protect the Compounding Process");
     expect(fetched?.status).toBe("CONFIRMED");
     expect(fetched?.confidenceScore).toBe(80);
-    // Relation columns keep their DB defaults (dropped in Task 4).
-    expect(fetched?.relatedInsightIds).toBe("[]");
-    expect(fetched?.relatedSkillIds).toBe("[]");
   });
 
   it("defaults status to DRAFT and lists most-recent-first", async () => {
