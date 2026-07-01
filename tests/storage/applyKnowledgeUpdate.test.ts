@@ -60,7 +60,14 @@ describe("applyKnowledgeUpdate (INSIGHT)", () => {
     expect(after?.status).toBe("CONFIRMED");
     expect(after?.confidenceScore).toBe(85);
     const links = await getLinksFor("INSIGHT", ins.id);
-    expect(links.some((l) => l.relationType === "CONFIRMS")).toBe(true);
+    expect(
+      links.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c1" &&
+          l.relationType === "CONFIRMS",
+      ),
+    ).toBe(true);
   });
 
   it("DEPRECATE marks (never deletes) + DEPRECATES edge", async () => {
@@ -77,7 +84,14 @@ describe("applyKnowledgeUpdate (INSIGHT)", () => {
     expect(after?.status).toBe("DEPRECATED");
     expect(after?.deprecatedAt).toBeTruthy();
     const links = await getLinksFor("INSIGHT", ins.id);
-    expect(links.some((l) => l.relationType === "DEPRECATES")).toBe(true);
+    expect(
+      links.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c1" &&
+          l.relationType === "DEPRECATES",
+      ),
+    ).toBe(true);
   });
 
   it("rejects an unsupported (targetType, updateType) pair", async () => {

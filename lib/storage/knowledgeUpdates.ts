@@ -17,13 +17,17 @@ function relationFor(
   return "UPDATES"; // APPEND | REVISE
 }
 
-/** Advance a DRAFT/GROWING/CONFIRMED status one step toward CONFIRMED. */
-function confirmedStatus(): "CONFIRMED" {
-  return "CONFIRMED";
-}
-
-/** Apply an accepted update proposal IN PLACE (AD-18), re-validated by the
- * entity's repo/Zod, then record an additive provenance edge (AD-20). */
+/**
+ * Apply an accepted update proposal IN PLACE (AD-18), re-validated by the
+ * entity's repo/Zod, then record an additive provenance edge (AD-20).
+ *
+ * KNOWN LIMITATION — apply is NOT transactional: a rare DB failure between
+ * the in-place mutation and the additive provenance-edge write can leave the
+ * mutation without its edge. This is acceptable for this phase (edges are
+ * additive provenance per AD-20; the mutation itself is Zod-valid). A fully
+ * transactional apply is deferred — it would require threading a tx client
+ * through the repos, conflicting with AD-18's route-through-repo rule.
+ */
 export async function applyKnowledgeUpdate(
   input: KnowledgeUpdateInputT,
 ): Promise<ApplyResult> {
@@ -39,63 +43,68 @@ export async function applyKnowledgeUpdate(
     };
   }
 
-  const now = new Date();
+  try {
+    const now = new Date();
 
-  if (targetType === "INSIGHT" || targetType === "PRINCIPLE") {
-    const target =
-      targetType === "INSIGHT"
-        ? await getInsight(targetId)
-        : await getPrinciple(targetId);
-    if (!target) return { ok: false, error: "target not found" };
+    if (targetType === "INSIGHT" || targetType === "PRINCIPLE") {
+      const target =
+        targetType === "INSIGHT"
+          ? await getInsight(targetId)
+          : await getPrinciple(targetId);
+      if (!target) return { ok: false, error: "target not found" };
 
-    const patch: Record<string, unknown> = {};
-    if (updateType === "APPEND")
-      patch.content = `${target.content}\n\n${proposedChange}`;
-    else if (updateType === "REVISE") patch.content = proposedChange;
-    else if (updateType === "CONFIRM") {
-      patch.status = confirmedStatus();
-      if (typeof confidenceScore === "number")
-        patch.confidenceScore = confidenceScore;
-    } else if (updateType === "DEPRECATE") {
-      patch.status = "DEPRECATED";
-      patch.deprecatedAt = now;
-      patch.deprecatedReason = proposedChange;
+      const patch: Record<string, unknown> = {};
+      if (updateType === "APPEND")
+        patch.content = `${target.content}\n\n${proposedChange}`;
+      else if (updateType === "REVISE") patch.content = proposedChange;
+      else if (updateType === "CONFIRM") {
+        patch.status = "CONFIRMED";
+        if (typeof confidenceScore === "number")
+          patch.confidenceScore = confidenceScore;
+      } else if (updateType === "DEPRECATE") {
+        patch.status = "DEPRECATED";
+        patch.deprecatedAt = now;
+        patch.deprecatedReason = proposedChange;
+      }
+      // Route through the entity repo → re-validated by that entity's Zod at the API/repo layer.
+      if (targetType === "INSIGHT") await updateInsight(targetId, patch);
+      else await updatePrinciple(targetId, patch);
+    } else {
+      // SKILL | MISTAKE_PATTERN — CONFIRM/DEPRECATE only (content ops rejected above).
+      const target =
+        targetType === "SKILL"
+          ? await getSkill(targetId)
+          : await getMistakePattern(targetId);
+      if (!target) return { ok: false, error: "target not found" };
+      const data: {
+        confidenceScore?: number;
+        deprecatedAt?: Date;
+        deprecatedReason?: string;
+      } = {};
+      if (updateType === "CONFIRM" && typeof confidenceScore === "number")
+        data.confidenceScore = confidenceScore;
+      else if (updateType === "DEPRECATE") {
+        data.deprecatedAt = now;
+        data.deprecatedReason = proposedChange;
+      }
+      if (targetType === "SKILL") await updateSkillMeta(targetId, data);
+      else await updateMistakePattern(targetId, data);
     }
-    // Route through the entity repo → re-validated by that entity's Zod at the API/repo layer.
-    if (targetType === "INSIGHT") await updateInsight(targetId, patch);
-    else await updatePrinciple(targetId, patch);
-  } else {
-    // SKILL | MISTAKE_PATTERN — CONFIRM/DEPRECATE only (content ops rejected above).
-    const target =
-      targetType === "SKILL"
-        ? await getSkill(targetId)
-        : await getMistakePattern(targetId);
-    if (!target) return { ok: false, error: "target not found" };
-    const data: {
-      confidenceScore?: number;
-      deprecatedAt?: Date;
-      deprecatedReason?: string;
-    } = {};
-    if (updateType === "CONFIRM" && typeof confidenceScore === "number")
-      data.confidenceScore = confidenceScore;
-    else if (updateType === "DEPRECATE") {
-      data.deprecatedAt = now;
-      data.deprecatedReason = proposedChange;
-    }
-    if (targetType === "SKILL") await updateSkillMeta(targetId, data);
-    else await updateMistakePattern(targetId, data);
+
+    // Additive provenance edge: CONVERSATION <relation> <targetType> (AD-20; via createLink, AD-16).
+    await createLink({
+      sourceType: "CONVERSATION",
+      sourceId: input.conversationId,
+      targetType,
+      targetId,
+      relationType: relationFor(updateType),
+      reason: input.reason,
+      confidenceScore,
+    });
+
+    return { ok: true };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: message };
   }
-
-  // Additive provenance edge: CONVERSATION <relation> <targetType> (AD-20; via createLink, AD-16).
-  await createLink({
-    sourceType: "CONVERSATION",
-    sourceId: input.conversationId,
-    targetType,
-    targetId,
-    relationType: relationFor(updateType),
-    reason: input.reason,
-    confidenceScore,
-  });
-
-  return { ok: true };
 }
