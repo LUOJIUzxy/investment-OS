@@ -34,7 +34,7 @@ export function buildDistillPrompt(
 CONVERSATION${conversation.title ? ` — "${conversation.title}"` : ""}:
 ${transcript || "(empty)"}
 
-When the conversation refines, extends, confirms, or contradicts one of the EXISTING knowledge items below, DO NOT create a duplicate — instead emit an entry in "updatesToExistingKnowledge" with that item's targetId and targetType, an updateType of APPEND (add nuance), REVISE (restate), CONFIRM (the user reaffirmed it), or DEPRECATE (it is now wrong/outdated), a concise proposedChange, a reason, and a confidenceScore 0-100.
+When the conversation refines, extends, confirms, or contradicts one of the EXISTING knowledge items below, DO NOT create a duplicate — instead emit an entry in "updatesToExistingKnowledge" with that item's targetId, targetType, and targetTitle (its current title/name, so the reviewer sees which item is affected), an updateType of APPEND (add nuance), REVISE (restate), CONFIRM (the user reaffirmed it), or DEPRECATE (it is now wrong/outdated), a concise proposedChange, a reason, and a confidenceScore 0-100.
 
 EXISTING INSIGHTS:
 ${existingInsightsBlock}

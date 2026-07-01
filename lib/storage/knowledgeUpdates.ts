@@ -97,8 +97,14 @@ export async function applyKnowledgeUpdate(
         data.deprecatedAt = now;
         data.deprecatedReason = proposedChange;
       }
-      if (targetType === "SKILL") await updateSkillMeta(targetId, data);
-      else await updateMistakePattern(targetId, data);
+      // A CONFIRM on a Skill/MistakePattern with no confidenceScore has nothing
+      // to mutate — skip the (empty-data) update and let the CONFIRMS provenance
+      // edge below record the confirmation. Avoids a pointless no-op write and is
+      // robust to Prisma versions that reject `update({ data: {} })`.
+      if (Object.keys(data).length > 0) {
+        if (targetType === "SKILL") await updateSkillMeta(targetId, data);
+        else await updateMistakePattern(targetId, data);
+      }
     }
 
     // Additive provenance edge: CONVERSATION <relation> <targetType> (AD-20; via createLink, AD-16).

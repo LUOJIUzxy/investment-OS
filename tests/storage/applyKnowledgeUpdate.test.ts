@@ -169,4 +169,31 @@ describe("applyKnowledgeUpdate (SKILL)", () => {
       ),
     ).toBe(true);
   });
+
+  it("CONFIRM with no confidenceScore succeeds (no empty-data update) and records a CONFIRMS edge", async () => {
+    const skill = await createSkill({
+      name: "Size down as conviction falls",
+      market: "US_STOCKS",
+      strategyType: "LONG_TERM_VALUE",
+      relatedCaseIds: [],
+    });
+    const res = await applyKnowledgeUpdate({
+      targetType: "SKILL",
+      targetId: skill.id,
+      updateType: "CONFIRM",
+      proposedChange: "reaffirmed",
+      conversationId: "c1",
+      // no confidenceScore — nothing to mutate; must not throw
+    });
+    expect(res.ok).toBe(true);
+    const links = await getLinksFor("SKILL", skill.id);
+    expect(
+      links.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c1" &&
+          l.relationType === "CONFIRMS",
+      ),
+    ).toBe(true);
+  });
 });
