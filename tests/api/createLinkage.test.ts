@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import { prisma } from "@/lib/storage/prisma";
 import { POST as insightsPOST } from "@/app/api/insights/route";
 import { POST as skillsPOST } from "@/app/api/skills/route";
+import { POST as skillRevisePOST } from "@/app/api/skills/[id]/route";
 import { getLinksFor } from "@/lib/storage/knowledgeLinks";
 
 function req(url: string, body: unknown): Request {
@@ -60,6 +61,38 @@ describe("create routes create relationship edges via createLink (not arrays)", 
         (l) =>
           l.targetType === "ACTION" &&
           l.targetId === "act-1" &&
+          l.relationType === "RELATED_TO",
+      ),
+    ).toBe(true);
+  });
+
+  it("POST /api/skills/[id] (revise) with relatedCaseIds persists the case edge on the new version", async () => {
+    const base = await (
+      await skillsPOST(
+        req("http://test/api/skills", {
+          name: "S",
+          market: "US_STOCKS",
+          strategyType: "LONG_TERM_VALUE",
+        }),
+      )
+    ).json();
+    const reviseRes = await skillRevisePOST(
+      req(`http://test/api/skills/${base.id}`, {
+        name: "S v2",
+        market: "US_STOCKS",
+        strategyType: "LONG_TERM_VALUE",
+        relatedCaseIds: ["act-9"],
+      }),
+      { params: Promise.resolve({ id: base.id }) },
+    );
+    expect(reviseRes.status).toBe(200);
+    const v2 = await reviseRes.json();
+    const links = await getLinksFor("SKILL", v2.id);
+    expect(
+      links.some(
+        (l) =>
+          l.targetType === "ACTION" &&
+          l.targetId === "act-9" &&
           l.relationType === "RELATED_TO",
       ),
     ).toBe(true);

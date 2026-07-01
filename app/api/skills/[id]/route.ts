@@ -1,5 +1,6 @@
 import { getSkill, reviseSkill } from "@/lib/storage/skills";
 import { readJsonBody } from "@/lib/api/json";
+import { createLink } from "@/lib/storage/knowledgeLinks";
 import { SkillDraft } from "@/lib/types";
 import { z } from "zod";
 
@@ -31,5 +32,26 @@ export async function POST(
     return Response.json({ error: parsed.error.message }, { status: 400 });
   }
   const skill = await reviseSkill(id, parsed.data);
+
+  // Case-provenance intent (AD-22, mirrors POST /api/skills): `relatedCaseIds`
+  // is a body param, not an entity field — create SKILL RELATED_TO ACTION edges
+  // for the NEW version so cases typed in the evolve form persist. Additive
+  // alongside reviseSkill's carry-forward of the prior version's edges.
+  const raw = body.data as { relatedCaseIds?: unknown };
+  const relatedCaseIds = Array.isArray(raw.relatedCaseIds)
+    ? (raw.relatedCaseIds as unknown[])
+    : [];
+  for (const caseId of relatedCaseIds) {
+    if (typeof caseId === "string") {
+      await createLink({
+        sourceType: "SKILL",
+        sourceId: skill.id,
+        targetType: "ACTION",
+        targetId: caseId,
+        relationType: "RELATED_TO",
+      });
+    }
+  }
+
   return Response.json(skill);
 }
