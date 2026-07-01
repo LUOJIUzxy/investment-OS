@@ -15,6 +15,7 @@ import type {
   DistillContext,
   KnowledgeDistillationResult,
   InsightDraft,
+  UpdateSuggestion,
 } from "./provider";
 import { DistillResultSchema } from "./provider";
 
@@ -409,21 +410,39 @@ export class FallbackProvider implements AIProvider {
       ? truncate(userMessages[0], 140)
       : "No substantial content to distill yet.";
 
-    const existingKeys = new Set(
-      existingContext.relatedInsights.map((i) => titleKey(i.title)),
-    );
+    const NEAR_DUP_TOKENS = 3; // shared distinct tokens ⇒ treat as the same idea
 
     const insights: InsightDraft[] = [];
+    const updates: UpdateSuggestion[] = [];
     for (const message of userMessages) {
-      // Conservative: only reflections of real substance (FR-15).
-      if (message.length < 80) continue;
+      if (message.length < 80) continue; // substance only (FR-15)
+      const msgTokens = tokenizeText(message);
+      const match = existingContext.relatedInsights.find(
+        (i) =>
+          overlapCount(msgTokens, `${i.title} ${i.content}`) >= NEAR_DUP_TOKENS,
+      );
+      if (match) {
+        // Near-duplicate of an existing insight → propose folding it in (AD-18 MERGE-as-dedup),
+        // rather than creating a duplicate object.
+        if (!updates.some((u) => u.targetId === match.id)) {
+          updates.push({
+            targetType: "INSIGHT",
+            targetId: match.id,
+            targetTitle: match.title,
+            updateType: "APPEND",
+            proposedChange: message,
+            reason:
+              "New reflection closely matches this existing insight; fold it in rather than duplicate.",
+            confidenceScore: 55, // deterministic mid-confidence for a keyword-overlap match
+          });
+        }
+        continue;
+      }
       const title = firstSentence(message);
       const key = titleKey(title);
-      if (existingKeys.has(key)) continue; // dedup vs existing (FR-13)
       if (insights.some((i) => titleKey(i.title) === key)) continue;
       insights.push({ title, content: message, source: "CONVERSATION" });
-      existingKeys.add(key);
-      if (insights.length >= 3) break; // never flood
+      if (insights.length >= 3) break;
     }
 
     const result: KnowledgeDistillationResult = {
@@ -435,7 +454,7 @@ export class FallbackProvider implements AIProvider {
       actions: [],
       reviews: [],
       suggestedLinks: [],
-      updatesToExistingKnowledge: [],
+      updatesToExistingKnowledge: updates,
     };
     // Guarantee the shared contract holds.
     DistillResultSchema.parse(result);
@@ -467,4 +486,25 @@ function titleKey(title: string): string {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 40);
+}
+
+/** Lowercase content tokens (len > 2), for near-duplicate overlap scoring. */
+function tokenizeText(s: string): string[] {
+  return s
+    .toLowerCase()
+    .split(/\W+/)
+    .filter((t) => t.length > 2);
+}
+/** Count of shared distinct tokens between a token list and a text. */
+function overlapCount(tokens: string[], text: string): number {
+  const hay = new Set(tokenizeText(text));
+  const seen = new Set<string>();
+  let n = 0;
+  for (const t of tokens) {
+    if (!seen.has(t) && hay.has(t)) {
+      n++;
+      seen.add(t);
+    }
+  }
+  return n;
 }

@@ -14,8 +14,19 @@ export function buildDistillPrompt(
     .map((m) => `${m.role === "USER" ? "Investor" : "Coach"}: ${m.content}`)
     .join("\n");
 
-  const existing = existingContext.relatedInsights.length
-    ? existingContext.relatedInsights.map((i) => `- ${i.title}`).join("\n")
+  const relatedInsights = existingContext.relatedInsights ?? [];
+  const relatedPrinciples = existingContext.relatedPrinciples ?? [];
+
+  const existingInsightsBlock = relatedInsights.length
+    ? relatedInsights
+        .map((i) => `- [INSIGHT ${i.id}] ${i.title}: ${i.content}`)
+        .join("\n")
+    : "(none)";
+
+  const existingPrinciplesBlock = relatedPrinciples.length
+    ? relatedPrinciples
+        .map((p) => `- [PRINCIPLE ${p.id}] ${p.title}: ${p.content}`)
+        .join("\n")
     : "(none)";
 
   return `Analyze this conversation between an investor and their coach and distill it into structured investment knowledge candidates. Extract only what carries real, specific, behavior-linked signal — never generic advice.
@@ -23,8 +34,12 @@ export function buildDistillPrompt(
 CONVERSATION${conversation.title ? ` — "${conversation.title}"` : ""}:
 ${transcript || "(empty)"}
 
-EXISTING INSIGHTS (do NOT re-propose near-duplicates of these — if the conversation matches one, leave it out):
-${existing}
+When the conversation refines, extends, confirms, or contradicts one of the EXISTING knowledge items below, DO NOT create a duplicate — instead emit an entry in "updatesToExistingKnowledge" with that item's targetId and targetType, an updateType of APPEND (add nuance), REVISE (restate), CONFIRM (the user reaffirmed it), or DEPRECATE (it is now wrong/outdated), a concise proposedChange, a reason, and a confidenceScore 0-100.
+
+EXISTING INSIGHTS:
+${existingInsightsBlock}
+EXISTING PRINCIPLES:
+${existingPrinciplesBlock}
 
 Respond ONLY with a JSON object in this exact shape (no prose outside the JSON; use empty arrays where nothing of value applies):
 {
