@@ -57,10 +57,12 @@ describe("createInsight dual-write", () => {
     expect(related[0].relationType).toBe("PRODUCED");
   });
 
-  it("creates INSIGHT SUPPORTS PRINCIPLE edge for relatedPrincipleIds (via DB field)", async () => {
-    // relatedPrincipleIds exists on the DB model but not in InsightInputT;
-    // we reach it via a raw prisma insert then read back via backfill path.
-    // For the dual-write path we test the other canonical edges.
+  it("creates INSIGHT RELATED_TO SKILL edge for relatedSkillIds (dual-write path)", async () => {
+    // NOTE: the INSIGHT→PRINCIPLE SUPPORTS edge is NOT exercisable from the
+    // insight dual-write path — `relatedPrincipleIds` is a DB column but is not
+    // in InsightInputT, so createInsight/updateInsight never receive it. That
+    // canonical edge is covered from the principle side (createPrinciple, below)
+    // and via the backfill test. Here we assert the RELATED_TO fallback mapping.
     const insight = await createInsight({
       title: "Supports principle test",
       content: "...",

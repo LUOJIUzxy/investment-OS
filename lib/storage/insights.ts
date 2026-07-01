@@ -104,6 +104,10 @@ export async function updateInsight(id: string, input: Partial<InsightInputT>) {
     include,
   });
   // Dual-write: sync edges for any relation arrays present in this update (AD-17).
+  // KNOWN LIMITATION (Phase 3): this is ADDITIVE — it creates edges for the ids
+  // now present but does NOT prune edges for ids removed from an array (e.g.
+  // dropping a skill from relatedSkillIds leaves its RELATED_TO edge). Edge
+  // removal/revision is deferred to Phase 3 per AD-16(d).
   await syncLinks(insightLinkInputs(id, input));
   return row;
 }
