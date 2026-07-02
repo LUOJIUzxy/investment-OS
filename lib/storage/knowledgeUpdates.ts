@@ -1,11 +1,11 @@
-import { getInsight, updateInsight } from "./insights";
+import { getInsight, reviseInsight, updateInsightMeta } from "./insights";
 import { getPrinciple, updatePrinciple } from "./principles";
 import { getSkill } from "./skills";
 import { updateSkillMeta } from "./skills";
 import { getMistakePattern, updateMistakePattern } from "./patterns";
 import { createLink } from "./knowledgeLinks";
-import { InsightInput, PrincipleInput } from "@/lib/types";
-import type { KnowledgeUpdateInputT } from "@/lib/types";
+import { PrincipleInput } from "@/lib/types";
+import type { InsightInputT, KnowledgeUpdateInputT } from "@/lib/types";
 
 type ApplyResult = { ok: true } | { ok: false; error: string };
 
@@ -19,15 +19,17 @@ function relationFor(
 }
 
 /**
- * Apply an accepted update proposal IN PLACE (AD-18), re-validated by the
- * entity's repo/Zod, then record an additive provenance edge (AD-20).
+ * Apply an accepted update proposal, then record an additive provenance edge (AD-20).
+ *
+ * AD-23: INSIGHT content ops (APPEND/REVISE) are now non-destructive — they call
+ * reviseInsight which creates a new version row. Lifecycle ops (CONFIRM/DEPRECATE)
+ * for INSIGHT call updateInsightMeta (in-place). Principle continues to use
+ * updatePrinciple (Task 6 will add versioning there).
  *
  * KNOWN LIMITATION — apply is NOT transactional: a rare DB failure between
- * the in-place mutation and the additive provenance-edge write can leave the
- * mutation without its edge. This is acceptable for this phase (edges are
- * additive provenance per AD-20; the mutation itself is Zod-valid). A fully
- * transactional apply is deferred — it would require threading a tx client
- * through the repos, conflicting with AD-18's route-through-repo rule.
+ * the mutation and the additive provenance-edge write can leave the mutation
+ * without its edge. This is acceptable for this phase (edges are additive
+ * provenance per AD-20). A fully transactional apply is deferred.
  */
 export async function applyKnowledgeUpdate(
   input: KnowledgeUpdateInputT,
@@ -54,28 +56,71 @@ export async function applyKnowledgeUpdate(
           : await getPrinciple(targetId);
       if (!target) return { ok: false, error: "target not found" };
 
-      const patch: Record<string, unknown> = {};
-      if (updateType === "APPEND")
-        patch.content = `${target.content}\n\n${proposedChange}`;
-      else if (updateType === "REVISE") patch.content = proposedChange;
-      else if (updateType === "CONFIRM") {
-        patch.status = "CONFIRMED";
-        if (typeof confidenceScore === "number")
-          patch.confidenceScore = confidenceScore;
-      } else if (updateType === "DEPRECATE") {
-        patch.status = "DEPRECATED";
-        patch.deprecatedAt = now;
-        patch.deprecatedReason = proposedChange;
-      }
-      // Validate the patch with the entity's Zod (partial) before mutating (AD-6/AD-18).
-      // InsightInput.partial()/PrincipleInput.partial() enforces field contracts
-      // (content is a non-empty string, status is a valid enum, confidenceScore 0–100,
-      // deprecatedAt is a date) on only the fields being updated.
-      // parse() throws on invalid input — caught below → returns { ok: false, error } (→ route 400).
       if (targetType === "INSIGHT") {
-        const validated = InsightInput.partial().parse(patch);
-        await updateInsight(targetId, validated);
+        // Cast: we know targetType === "INSIGHT" so target is InvestmentInsight with tags.
+        // Double-cast through unknown because the union (Insight | Principle) doesn't
+        // overlap with the Insight-specific shape (Principle lacks `source`/`tags`).
+        const insightTarget = target as unknown as {
+          title: string;
+          content: string;
+          source: string;
+          status: string;
+          confidenceScore: number | null;
+          confidenceReason: string | null;
+          tags: { name: string }[];
+        };
+
+        if (contentOp) {
+          // APPEND / REVISE → non-destructive new version (AD-23)
+          const newContent =
+            updateType === "APPEND"
+              ? `${insightTarget.content}\n\n${proposedChange}`
+              : proposedChange;
+          await reviseInsight(targetId, {
+            title: insightTarget.title,
+            content: newContent,
+            source: insightTarget.source as InsightInputT["source"],
+            status: insightTarget.status as InsightInputT["status"],
+            ...(insightTarget.confidenceScore != null
+              ? { confidenceScore: insightTarget.confidenceScore }
+              : {}),
+            ...(insightTarget.confidenceReason != null
+              ? { confidenceReason: insightTarget.confidenceReason }
+              : {}),
+            tags: insightTarget.tags.map((t) => t.name),
+          });
+        } else {
+          // CONFIRM / DEPRECATE → in-place lifecycle update (AD-23)
+          const metaPatch: Parameters<typeof updateInsightMeta>[1] = {};
+          if (updateType === "CONFIRM") {
+            metaPatch.status = "CONFIRMED";
+            if (typeof confidenceScore === "number")
+              metaPatch.confidenceScore = confidenceScore;
+          } else if (updateType === "DEPRECATE") {
+            metaPatch.status = "DEPRECATED";
+            metaPatch.deprecatedAt = now;
+            metaPatch.deprecatedReason = proposedChange;
+          }
+          if (Object.keys(metaPatch).length > 0) {
+            await updateInsightMeta(targetId, metaPatch);
+          }
+        }
       } else {
+        // PRINCIPLE — Validate the patch with PrincipleInput.partial() before mutating (AD-6/AD-18).
+        // parse() throws on invalid input — caught below → returns { ok: false, error } (→ route 400).
+        const patch: Record<string, unknown> = {};
+        if (updateType === "APPEND")
+          patch.content = `${target.content}\n\n${proposedChange}`;
+        else if (updateType === "REVISE") patch.content = proposedChange;
+        else if (updateType === "CONFIRM") {
+          patch.status = "CONFIRMED";
+          if (typeof confidenceScore === "number")
+            patch.confidenceScore = confidenceScore;
+        } else if (updateType === "DEPRECATE") {
+          patch.status = "DEPRECATED";
+          patch.deprecatedAt = now;
+          patch.deprecatedReason = proposedChange;
+        }
         const validated = PrincipleInput.partial().parse(patch);
         await updatePrinciple(targetId, validated);
       }

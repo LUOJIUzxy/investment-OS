@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import type { InsightInputT } from "@/lib/types";
 import { deleteLinksFor } from "./knowledgeLinks";
+import { filterCurrent, carryForwardEdges } from "./versioning";
 
 const include = { tags: true } as const;
 
@@ -30,8 +31,8 @@ export interface InsightFilter {
   tag?: string;
 }
 
-export function listInsights(filter: InsightFilter = {}) {
-  return prisma.investmentInsight.findMany({
+export async function listInsights(filter: InsightFilter = {}) {
+  const rows = await prisma.investmentInsight.findMany({
     where: {
       status: filter.status,
       source: filter.source,
@@ -40,21 +41,41 @@ export function listInsights(filter: InsightFilter = {}) {
     include,
     orderBy: { updatedAt: "desc" },
   });
+  return filterCurrent(rows);
 }
 
-export async function updateInsight(id: string, input: Partial<InsightInputT>) {
+export async function reviseInsight(prevId: string, input: InsightInputT) {
+  const prev = await prisma.investmentInsight.findUnique({
+    where: { id: prevId },
+  });
+  if (!prev) throw new Error(`Cannot revise: insight ${prevId} not found`);
   const { tags, ...scalar } = input;
-  const row = await prisma.investmentInsight.update({
-    where: { id },
+  const row = await prisma.investmentInsight.create({
     data: {
       ...scalar,
+      version: prev.version + 1,
+      previousVersionId: prevId,
       ...(tags !== undefined
-        ? { tags: { set: [], connectOrCreate: tagConnect(tags) } }
+        ? { tags: { connectOrCreate: tagConnect(tags) } }
         : {}),
     },
     include,
   });
+  await carryForwardEdges("INSIGHT", prevId, row.id);
   return row;
+}
+
+export async function updateInsightMeta(
+  id: string,
+  data: {
+    confidenceScore?: number;
+    confidenceReason?: string;
+    status?: string;
+    deprecatedAt?: Date;
+    deprecatedReason?: string;
+  },
+) {
+  return prisma.investmentInsight.update({ where: { id }, data, include });
 }
 
 export async function deleteInsight(id: string) {

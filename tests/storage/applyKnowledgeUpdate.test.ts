@@ -26,7 +26,7 @@ async function seedInsight() {
 }
 
 describe("applyKnowledgeUpdate (INSIGHT)", () => {
-  it("APPEND appends to content and adds a CONVERSATION UPDATES INSIGHT edge", async () => {
+  it("APPEND creates a new non-destructive version and adds a CONVERSATION UPDATES INSIGHT edge", async () => {
     const ins = await seedInsight();
     const res = await applyKnowledgeUpdate({
       targetType: "INSIGHT",
@@ -36,9 +36,16 @@ describe("applyKnowledgeUpdate (INSIGHT)", () => {
       conversationId: "c1",
     });
     expect(res.ok).toBe(true);
-    const after = await getInsight(ins.id);
-    expect(after?.content).toContain("Discipline sustains it.");
-    expect(after?.content).toContain("Speculation interrupts it.");
+    // AD-23: original row is NOT mutated
+    const original = await getInsight(ins.id);
+    expect(original?.content).toBe("Discipline sustains it.");
+    // A new version row carries the appended content
+    const newVersion = await prisma.investmentInsight.findFirst({
+      where: { previousVersionId: ins.id },
+    });
+    expect(newVersion?.content).toContain("Discipline sustains it.");
+    expect(newVersion?.content).toContain("Speculation interrupts it.");
+    // Provenance edge is on the original targetId
     const links = await getLinksFor("INSIGHT", ins.id);
     expect(
       links.some(

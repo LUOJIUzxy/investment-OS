@@ -4,7 +4,7 @@ import {
   createInsight,
   getInsight,
   listInsights,
-  updateInsight,
+  updateInsightMeta,
   deleteInsight,
 } from "@/lib/storage/insights";
 
@@ -56,18 +56,18 @@ describe("insights storage", () => {
     ).toEqual(["A"]);
   });
 
-  it("updates status", async () => {
-    // AD-22: relation arrays no longer written by updateInsight.
+  it("updates status via updateInsightMeta (in-place lifecycle)", async () => {
     const i = await createInsight({
       title: "T",
       content: "c",
       source: "MANUAL",
       status: "DRAFT",
     });
-    const u = await updateInsight(i.id, {
+    const u = await updateInsightMeta(i.id, {
       status: "CONFIRMED",
     });
     expect(u.status).toBe("CONFIRMED");
+    expect(u.id).toBe(i.id); // same row, no new version
   });
 
   it("deletes an insight", async () => {

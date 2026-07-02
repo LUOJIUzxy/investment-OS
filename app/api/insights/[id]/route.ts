@@ -1,12 +1,21 @@
 import {
   getInsight,
-  updateInsight,
+  reviseInsight,
+  updateInsightMeta,
   deleteInsight,
 } from "@/lib/storage/insights";
 import { readJsonBody } from "@/lib/api/json";
-import { InsightInput } from "@/lib/types";
+import { InsightInput, INSIGHT_STATUSES } from "@/lib/types";
+import { z } from "zod";
 
-const InsightPatch = InsightInput.partial();
+const InsightMetaPatch = z
+  .object({
+    confidenceScore: z.number().int().min(0).max(100),
+    confidenceReason: z.string(),
+    status: z.enum(INSIGHT_STATUSES),
+    deprecatedReason: z.string(),
+  })
+  .partial();
 
 export async function GET(
   _req: Request,
@@ -18,6 +27,30 @@ export async function GET(
   return Response.json(insight);
 }
 
+export async function POST(
+  req: Request,
+  ctx: { params: Promise<{ id: string }> },
+) {
+  const { id } = await ctx.params;
+  const body = await readJsonBody(req);
+  if (!body.ok) {
+    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+  const parsed = InsightInput.safeParse(body.data);
+  if (!parsed.success) {
+    return Response.json({ error: parsed.error.message }, { status: 400 });
+  }
+  try {
+    const insight = await reviseInsight(id, parsed.data);
+    return Response.json(insight);
+  } catch (e) {
+    return Response.json(
+      { error: e instanceof Error ? e.message : "Revise failed" },
+      { status: 404 },
+    );
+  }
+}
+
 export async function PATCH(
   req: Request,
   ctx: { params: Promise<{ id: string }> },
@@ -27,12 +60,12 @@ export async function PATCH(
   if (!body.ok) {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 });
   }
-  const parsed = InsightPatch.safeParse(body.data);
+  const parsed = InsightMetaPatch.safeParse(body.data);
   if (!parsed.success) {
     return Response.json({ error: parsed.error.message }, { status: 400 });
   }
   try {
-    return Response.json(await updateInsight(id, parsed.data));
+    return Response.json(await updateInsightMeta(id, parsed.data));
   } catch {
     return Response.json({ error: "Update failed" }, { status: 400 });
   }
