@@ -9,6 +9,7 @@ const links = [
   { href: "/actions", label: "Actions" },
   { href: "/journal", label: "Journal" },
   { href: "/insights", label: "Insights" },
+  { href: "/principles", label: "Principles" },
   { href: "/skills", label: "Skills" },
   { href: "/patterns", label: "Patterns" },
   { href: "/search", label: "Search" },
