@@ -8,6 +8,7 @@ import { getSkill } from "./skills";
 import { updateSkillMeta } from "./skills";
 import { getMistakePattern, updateMistakePattern } from "./patterns";
 import { createLink } from "./knowledgeLinks";
+import { InsightInput, PrincipleInput } from "@/lib/types";
 import type {
   InsightInputT,
   KnowledgeUpdateInputT,
@@ -54,6 +55,10 @@ export async function applyKnowledgeUpdate(
 
   try {
     const now = new Date();
+    // AD-20: for content ops, the provenance edge targets the NEW version id;
+    // for lifecycle ops (CONFIRM/DEPRECATE) and SKILL/MISTAKE_PATTERN it targets
+    // the original id (in-place mutation, same id).
+    let provenanceTargetId = targetId;
 
     if (targetType === "INSIGHT" || targetType === "PRINCIPLE") {
       const target =
@@ -82,11 +87,14 @@ export async function applyKnowledgeUpdate(
             updateType === "APPEND"
               ? `${insightTarget.content}\n\n${proposedChange}`
               : proposedChange;
-          await reviseInsight(targetId, {
+          // AD-18: re-validate the assembled input against InsightInput Zod schema
+          // before persisting. Throws a ZodError on invalid content; the outer
+          // try/catch converts it to { ok: false, error: ... }.
+          const parsedInsight = InsightInput.parse({
             title: insightTarget.title,
             content: newContent,
-            source: insightTarget.source as InsightInputT["source"],
-            status: insightTarget.status as InsightInputT["status"],
+            source: insightTarget.source,
+            status: insightTarget.status,
             ...(insightTarget.confidenceScore != null
               ? { confidenceScore: insightTarget.confidenceScore }
               : {}),
@@ -95,6 +103,9 @@ export async function applyKnowledgeUpdate(
               : {}),
             tags: insightTarget.tags.map((t) => t.name),
           });
+          const newInsight = await reviseInsight(targetId, parsedInsight);
+          // AD-20: provenance edge targets the new version for content ops.
+          provenanceTargetId = newInsight.id;
         } else {
           // CONFIRM / DEPRECATE → in-place lifecycle update (AD-23)
           const metaPatch: Parameters<typeof updateInsightMeta>[1] = {};
@@ -127,10 +138,12 @@ export async function applyKnowledgeUpdate(
             updateType === "APPEND"
               ? `${principleTarget.content}\n\n${proposedChange}`
               : proposedChange;
-          await revisePrinciple(targetId, {
+          // AD-18: re-validate the assembled input against PrincipleInput Zod
+          // schema before persisting. Throws on invalid content.
+          const parsedPrinciple = PrincipleInput.parse({
             title: principleTarget.title,
             content: newContent,
-            status: principleTarget.status as PrincipleInputT["status"],
+            status: principleTarget.status,
             ...(principleTarget.confidenceScore != null
               ? { confidenceScore: principleTarget.confidenceScore }
               : {}),
@@ -138,6 +151,9 @@ export async function applyKnowledgeUpdate(
               ? { confidenceReason: principleTarget.confidenceReason }
               : {}),
           });
+          const newPrinciple = await revisePrinciple(targetId, parsedPrinciple);
+          // AD-20: provenance edge targets the new version for content ops.
+          provenanceTargetId = newPrinciple.id;
         } else {
           // CONFIRM / DEPRECATE → in-place lifecycle update (AD-23)
           const metaPatch: Parameters<typeof updatePrincipleMeta>[1] = {};
@@ -184,11 +200,13 @@ export async function applyKnowledgeUpdate(
     }
 
     // Additive provenance edge: CONVERSATION <relation> <targetType> (AD-20; via createLink, AD-16).
+    // For content ops (APPEND/REVISE), provenanceTargetId is the NEW version id.
+    // For lifecycle ops and SKILL/MISTAKE_PATTERN it equals the original targetId.
     await createLink({
       sourceType: "CONVERSATION",
       sourceId: input.conversationId,
       targetType,
-      targetId,
+      targetId: provenanceTargetId,
       relationType: relationFor(updateType),
       reason: input.reason,
       confidenceScore,
