@@ -1,6 +1,6 @@
 import { prisma } from "./prisma";
 import type { SkillDraftT } from "@/lib/types";
-import { createLink, getLinksFor } from "./knowledgeLinks";
+import { filterCurrent, carryForwardEdges } from "./versioning";
 
 type SkillData = SkillDraftT & { evolutionNotes?: string };
 
@@ -25,11 +25,12 @@ export function getSkill(id: string) {
   });
 }
 
-export function listSkills() {
-  return prisma.investmentSkill.findMany({
+export async function listSkills() {
+  const rows = await prisma.investmentSkill.findMany({
     include: { tags: true },
     orderBy: { updatedAt: "desc" },
   });
+  return filterCurrent(rows);
 }
 
 export function updateSkillMeta(
@@ -59,25 +60,19 @@ export async function reviseSkill(prevId: string, d: SkillData) {
     include: { tags: true },
   });
 
-  // Re-create SKILL RELATED_TO ACTION edges from the prior version's edges
-  // (AD-22: relatedCaseIds is no longer an entity field).
-  const prevLinks = await getLinksFor("SKILL", prevId);
-  const caseLinks = prevLinks.filter(
-    (l) =>
-      l.sourceType === "SKILL" &&
-      l.sourceId === prevId &&
-      l.targetType === "ACTION" &&
-      l.relationType === "RELATED_TO",
-  );
-  for (const link of caseLinks) {
-    await createLink({
-      sourceType: "SKILL",
-      sourceId: newSkill.id,
-      targetType: "ACTION",
-      targetId: link.targetId,
-      relationType: "RELATED_TO",
-    });
-  }
+  // AD-23: carry forward ALL incident KnowledgeLink edges (not just SKILL
+  // RELATED_TO ACTION) onto the new version. Consistent with reviseInsight /
+  // revisePrinciple.
+  await carryForwardEdges("SKILL", prevId, newSkill.id);
 
   return newSkill;
+}
+
+/** AD-23: immediate successors of a skill (those whose previousVersionId === id). */
+export async function getSkillSuccessors(id: string) {
+  return prisma.investmentSkill.findMany({
+    where: { previousVersionId: id },
+    select: { id: true, version: true, name: true },
+    orderBy: { version: "asc" },
+  });
 }

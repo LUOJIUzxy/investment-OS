@@ -3,6 +3,7 @@ import { prisma } from "@/lib/storage/prisma";
 import { GET as listGET, POST as createPOST } from "@/app/api/insights/route";
 import {
   GET as byIdGET,
+  POST as byIdPOST,
   PATCH as byIdPATCH,
   DELETE as byIdDELETE,
 } from "@/app/api/insights/[id]/route";
@@ -102,5 +103,56 @@ describe("insights API", () => {
       body: "{ broken",
     });
     expect((await createPOST(req)).status).toBe(400);
+  });
+
+  it("returns 404 when patching a non-existent insight", async () => {
+    const res = await byIdPATCH(
+      jsonReq("PATCH", { status: "CONFIRMED" }),
+      params("nonexistent-id-12345"),
+    );
+    expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body.error).toBe("Not found");
+  });
+
+  it("GET by-id includes nextVersions — 3-chain: viewing v1 returns v2 as immediate successor (C2)", async () => {
+    // Create v1
+    const v1 = await (
+      await createPOST(
+        jsonReq("POST", {
+          title: "Insight v1",
+          content: "c1",
+          source: "MANUAL",
+        }),
+      )
+    ).json();
+
+    // Revise v1 → v2
+    const v2 = await (
+      await byIdPOST(
+        jsonReq("POST", {
+          title: "Insight v2",
+          content: "c2",
+          source: "MANUAL",
+        }),
+        params(v1.id),
+      )
+    ).json();
+
+    // Revise v2 → v3 (v2 is now superseded, not in the current-only list)
+    await byIdPOST(
+      jsonReq("POST", { title: "Insight v3", content: "c3", source: "MANUAL" }),
+      params(v2.id),
+    );
+
+    // GET v1 — nextVersions must include v2 even though v2 is superseded
+    const res = await byIdGET(new Request("http://localhost/x"), params(v1.id));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(Array.isArray(body.nextVersions)).toBe(true);
+    expect(body.nextVersions).toHaveLength(1);
+    expect(body.nextVersions[0].id).toBe(v2.id);
+    expect(body.nextVersions[0].version).toBe(2);
+    expect(body.nextVersions[0].title).toBe("Insight v2");
   });
 });

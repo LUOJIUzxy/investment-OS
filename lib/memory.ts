@@ -5,6 +5,7 @@
  */
 import { prisma } from "@/lib/storage/prisma";
 import { expandKnowledgeGraph } from "@/lib/knowledgeGraph";
+import { filterCurrent } from "@/lib/storage/versioning";
 
 export interface RelevantMemoryContext {
   principles: { id: string; title: string; content: string }[];
@@ -102,12 +103,19 @@ export async function graphAugmentedKnowledge(input: {
   const tokens = tokenize(input.latestUserMessage);
   const order = [{ updatedAt: "desc" as const }, { id: "desc" as const }];
 
-  const [principles, insights, skills, patterns] = await Promise.all([
+  const [allPrinciples, allInsights, allSkills, patterns] = await Promise.all([
     prisma.investmentPrinciple.findMany({ orderBy: order }),
     prisma.investmentInsight.findMany({ orderBy: order }),
     prisma.investmentSkill.findMany({ orderBy: order }),
     prisma.mistakePattern.findMany({ orderBy: order }),
   ]);
+
+  // AD-21 amended (Task 6): exclude superseded versions before building any
+  // index or seed — so superseded rows never enter the map or ranking.
+  // MistakePattern is unversioned; patterns is left unfiltered.
+  const insights = filterCurrent(allInsights);
+  const principles = filterCurrent(allPrinciples);
+  const skills = filterCurrent(allSkills);
 
   // In-memory row lookups by TYPE:id (hydration is free — everything is fetched).
   const rowOf = new Map<string, { row: KnowledgeRow; type: string }>();

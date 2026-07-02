@@ -26,7 +26,7 @@ async function seedInsight() {
 }
 
 describe("applyKnowledgeUpdate (INSIGHT)", () => {
-  it("APPEND appends to content and adds a CONVERSATION UPDATES INSIGHT edge", async () => {
+  it("APPEND creates a new non-destructive version and adds a CONVERSATION UPDATES INSIGHT edge on the NEW version", async () => {
     const ins = await seedInsight();
     const res = await applyKnowledgeUpdate({
       targetType: "INSIGHT",
@@ -36,18 +36,80 @@ describe("applyKnowledgeUpdate (INSIGHT)", () => {
       conversationId: "c1",
     });
     expect(res.ok).toBe(true);
-    const after = await getInsight(ins.id);
-    expect(after?.content).toContain("Discipline sustains it.");
-    expect(after?.content).toContain("Speculation interrupts it.");
-    const links = await getLinksFor("INSIGHT", ins.id);
+    // AD-23: original row is NOT mutated
+    const original = await getInsight(ins.id);
+    expect(original?.content).toBe("Discipline sustains it.");
+    // A new version row carries the appended content
+    const newVersion = await prisma.investmentInsight.findFirst({
+      where: { previousVersionId: ins.id },
+    });
+    expect(newVersion).not.toBeNull();
+    expect(newVersion?.content).toContain("Discipline sustains it.");
+    expect(newVersion?.content).toContain("Speculation interrupts it.");
+    // AD-20: Provenance edge targets the NEW version id, not the original
+    const linksOnNew = await getLinksFor("INSIGHT", newVersion!.id);
     expect(
-      links.some(
+      linksOnNew.some(
         (l) =>
           l.sourceType === "CONVERSATION" &&
           l.sourceId === "c1" &&
           l.relationType === "UPDATES",
       ),
     ).toBe(true);
+    // Original id must NOT carry the UPDATES edge
+    const linksOnOriginal = await getLinksFor("INSIGHT", ins.id);
+    expect(
+      linksOnOriginal.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c1" &&
+          l.relationType === "UPDATES",
+      ),
+    ).toBe(false);
+  });
+
+  it("REVISE creates a new non-destructive version and adds a CONVERSATION UPDATES INSIGHT edge on the NEW version", async () => {
+    const ins = await seedInsight();
+    const res = await applyKnowledgeUpdate({
+      targetType: "INSIGHT",
+      targetId: ins.id,
+      updateType: "REVISE",
+      proposedChange: "Consistent discipline, not passive waiting.",
+      conversationId: "c2",
+    });
+    expect(res.ok).toBe(true);
+    // AD-23: original row is NOT mutated
+    const original = await getInsight(ins.id);
+    expect(original?.content).toBe("Discipline sustains it.");
+    // New version carries the revised content
+    const newVersion = await prisma.investmentInsight.findFirst({
+      where: { previousVersionId: ins.id },
+    });
+    expect(newVersion).not.toBeNull();
+    expect(newVersion?.content).toBe(
+      "Consistent discipline, not passive waiting.",
+    );
+    expect(newVersion?.version).toBe(2);
+    // AD-20: Provenance edge targets the NEW version id
+    const linksOnNew = await getLinksFor("INSIGHT", newVersion!.id);
+    expect(
+      linksOnNew.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c2" &&
+          l.relationType === "UPDATES",
+      ),
+    ).toBe(true);
+    // Original id must NOT carry the UPDATES edge
+    const linksOnOriginal = await getLinksFor("INSIGHT", ins.id);
+    expect(
+      linksOnOriginal.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c2" &&
+          l.relationType === "UPDATES",
+      ),
+    ).toBe(false);
   });
 
   it("CONFIRM advances status and raises confidenceScore + CONFIRMS edge", async () => {
@@ -111,7 +173,7 @@ describe("applyKnowledgeUpdate (INSIGHT)", () => {
 });
 
 describe("applyKnowledgeUpdate (PRINCIPLE)", () => {
-  it("APPEND appends to content and adds a CONVERSATION UPDATES PRINCIPLE edge", async () => {
+  it("APPEND creates a new non-destructive version and adds a CONVERSATION UPDATES PRINCIPLE edge on the NEW version", async () => {
     const principle = await createPrinciple({
       title: "Cut losses quickly",
       content: "Exit when the thesis breaks.",
@@ -125,18 +187,86 @@ describe("applyKnowledgeUpdate (PRINCIPLE)", () => {
       conversationId: "c1",
     });
     expect(res.ok).toBe(true);
-    const after = await getPrinciple(principle.id);
-    expect(after?.content).toContain("Exit when the thesis breaks.");
-    expect(after?.content).toContain("Never average down on broken theses.");
-    const links = await getLinksFor("PRINCIPLE", principle.id);
+    // AD-23: original row is NOT mutated
+    const original = await getPrinciple(principle.id);
+    expect(original?.content).toBe("Exit when the thesis breaks.");
+    // A new version row carries the appended content
+    const newVersion = await prisma.investmentPrinciple.findFirst({
+      where: { previousVersionId: principle.id },
+    });
+    expect(newVersion).not.toBeNull();
+    expect(newVersion?.content).toContain("Exit when the thesis breaks.");
+    expect(newVersion?.content).toContain(
+      "Never average down on broken theses.",
+    );
+    // AD-20: Provenance edge targets the NEW version id, not the original
+    const linksOnNew = await getLinksFor("PRINCIPLE", newVersion!.id);
     expect(
-      links.some(
+      linksOnNew.some(
         (l) =>
           l.sourceType === "CONVERSATION" &&
           l.sourceId === "c1" &&
           l.relationType === "UPDATES",
       ),
     ).toBe(true);
+    // Original id must NOT carry the UPDATES edge
+    const linksOnOriginal = await getLinksFor("PRINCIPLE", principle.id);
+    expect(
+      linksOnOriginal.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c1" &&
+          l.relationType === "UPDATES",
+      ),
+    ).toBe(false);
+  });
+
+  it("REVISE creates a new non-destructive version and adds a CONVERSATION UPDATES PRINCIPLE edge on the NEW version", async () => {
+    const principle = await createPrinciple({
+      title: "Cut losses quickly",
+      content: "Exit when the thesis breaks.",
+      status: "DRAFT",
+    });
+    const res = await applyKnowledgeUpdate({
+      targetType: "PRINCIPLE",
+      targetId: principle.id,
+      updateType: "REVISE",
+      proposedChange: "Exit decisively when core thesis is disproven.",
+      conversationId: "c3",
+    });
+    expect(res.ok).toBe(true);
+    // AD-23: original row is NOT mutated
+    const original = await getPrinciple(principle.id);
+    expect(original?.content).toBe("Exit when the thesis breaks.");
+    // New version carries the revised content
+    const newVersion = await prisma.investmentPrinciple.findFirst({
+      where: { previousVersionId: principle.id },
+    });
+    expect(newVersion).not.toBeNull();
+    expect(newVersion?.content).toBe(
+      "Exit decisively when core thesis is disproven.",
+    );
+    expect(newVersion?.version).toBe(2);
+    // AD-20: Provenance edge targets the NEW version id
+    const linksOnNew = await getLinksFor("PRINCIPLE", newVersion!.id);
+    expect(
+      linksOnNew.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c3" &&
+          l.relationType === "UPDATES",
+      ),
+    ).toBe(true);
+    // Original id must NOT carry the UPDATES edge
+    const linksOnOriginal = await getLinksFor("PRINCIPLE", principle.id);
+    expect(
+      linksOnOriginal.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c3" &&
+          l.relationType === "UPDATES",
+      ),
+    ).toBe(false);
   });
 });
 

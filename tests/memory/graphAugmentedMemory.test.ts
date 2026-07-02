@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import { prisma } from "@/lib/storage/prisma";
-import { createInsight } from "@/lib/storage/insights";
+import { createInsight, reviseInsight } from "@/lib/storage/insights";
 import { createPrinciple } from "@/lib/storage/principles";
 import { createLink } from "@/lib/storage/knowledgeLinks";
 import { retrieveRelevantMemory } from "@/lib/memory";
@@ -9,6 +9,7 @@ beforeEach(async () => {
   await prisma.knowledgeLink.deleteMany();
   await prisma.investmentInsight.deleteMany();
   await prisma.investmentPrinciple.deleteMany();
+  await prisma.investmentSkill.deleteMany();
 });
 afterAll(async () => {
   await prisma.$disconnect();
@@ -182,6 +183,30 @@ describe("graph-augmented retrieveRelevantMemory", () => {
     expect(posB1).toBeGreaterThan(-1);
     expect(posB2).toBeGreaterThan(-1);
     expect(posB1).toBeLessThan(posB2); // confidence 90 before confidence 10
+  });
+
+  it("excludes a superseded (non-deprecated) insight — only the current version is returned", async () => {
+    // v1 is superseded by v2; neither is deprecated. Query matches both by title/content.
+    const v1 = await createInsight({
+      title: "Chasing breakouts burns capital",
+      content: "Momentum entries near breakouts stopped me out repeatedly.",
+      source: "MANUAL",
+      status: "GROWING",
+    });
+    const v2 = await reviseInsight(v1.id, {
+      title: "Chasing breakouts burns capital",
+      content:
+        "Momentum entries near breakouts stopped me out repeatedly. Revised rule: wait for pullback.",
+      source: "MANUAL",
+      status: "GROWING",
+    });
+
+    const mem = await retrieveRelevantMemory({
+      latestUserMessage: "chasing breakouts momentum entries",
+    });
+    const ids = mem.insights.map((i) => i.id);
+    expect(ids).toContain(v2.id); // current version must appear
+    expect(ids).not.toContain(v1.id); // superseded version must NOT appear
   });
 
   it("(c) caps results at the given limit, keeping seed then closest hop", async () => {

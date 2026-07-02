@@ -20,6 +20,7 @@
 
 import { prisma } from "@/lib/storage/prisma";
 import type { ScoredAction, ScoredSkill } from "@/lib/ai/provider";
+import { filterCurrent } from "@/lib/storage/versioning";
 
 export type { ScoredAction, ScoredSkill };
 export type { DecisionContext } from "@/lib/ai/provider";
@@ -317,9 +318,11 @@ export async function findRelatedInsights(
   seed: SearchSeed,
   limit = 5,
 ): Promise<RelatedInsight[]> {
-  const rows = await prisma.investmentInsight.findMany({
+  const allRows = await prisma.investmentInsight.findMany({
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
   });
+  // AD-21 amended (Task 6): exclude superseded versions before keyword ranking.
+  const rows = filterCurrent(allRows);
   const tokens = tokenize(seed.q);
   return rows
     .map((i) => ({
@@ -345,9 +348,11 @@ export async function findRelatedPrinciples(
   seed: SearchSeed,
   limit = 5,
 ): Promise<{ id: string; title: string; content: string }[]> {
-  const rows = await prisma.investmentPrinciple.findMany({
+  const allRows = await prisma.investmentPrinciple.findMany({
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
   });
+  // AD-21 amended (Task 6): exclude superseded versions before keyword ranking.
+  const rows = filterCurrent(allRows);
   const tokens = tokenize(seed.q);
   return rows
     .map((p) => ({

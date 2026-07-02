@@ -30,6 +30,7 @@ interface Skill {
   evolutionNotes?: string | null;
   createdAt: string;
   updatedAt: string;
+  nextVersions?: { id: string; version: number; name: string }[];
 }
 
 function skillToFormState(skill: Skill): SkillFormState {
@@ -88,7 +89,9 @@ export default function SkillDetailPage() {
   const id = params?.id as string;
 
   const [skill, setSkill] = useState<Skill | null>(null);
-  const [newerVersions, setNewerVersions] = useState<Skill[]>([]);
+  const [newerVersions, setNewerVersions] = useState<
+    { id: string; version: number; name: string }[]
+  >([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
 
@@ -101,15 +104,11 @@ export default function SkillDetailPage() {
 
   useEffect(() => {
     if (!id) return;
-    Promise.all([
-      getJSON<Skill>(`/api/skills/${id}`),
-      getJSON<Skill[]>(`/api/skills`),
-    ])
-      .then(([skillData, allSkills]) => {
+    getJSON<Skill>(`/api/skills/${id}`)
+      .then((skillData) => {
         setSkill(skillData);
         setEvolveState(skillToFormState(skillData));
-        const newer = allSkills.filter((s) => s.previousVersionId === id);
-        setNewerVersions(newer);
+        setNewerVersions(skillData.nextVersions ?? []);
       })
       .catch((err: unknown) => {
         setLoadError(

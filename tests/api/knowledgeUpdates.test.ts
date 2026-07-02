@@ -19,7 +19,7 @@ afterAll(async () => {
 });
 
 describe("POST /api/knowledge-updates", () => {
-  it("applies an APPEND and returns 200", async () => {
+  it("applies an APPEND and returns 200 (AD-23: new version, original unchanged)", async () => {
     const ins = await createInsight({
       title: "T",
       content: "base",
@@ -36,7 +36,12 @@ describe("POST /api/knowledge-updates", () => {
       }),
     );
     expect(res.status).toBe(200);
-    expect((await getInsight(ins.id))?.content).toContain("more");
+    // AD-23: original is NOT mutated; a new version row carries the appended content
+    expect((await getInsight(ins.id))?.content).toBe("base");
+    const newVersion = await prisma.investmentInsight.findFirst({
+      where: { previousVersionId: ins.id },
+    });
+    expect(newVersion?.content).toContain("more");
   });
 
   it("rejects an invalid body with 400", async () => {

@@ -49,6 +49,8 @@ const mockSkill = {
   evolutionNotes: null,
   createdAt: "2024-01-15T10:00:00Z",
   updatedAt: "2024-01-15T10:00:00Z",
+  // nextVersions is now served by the by-id GET (C2/C3 fix)
+  nextVersions: [],
 };
 
 describe("SkillNewPage — new skill form", () => {
@@ -173,22 +175,17 @@ describe("SkillDetailPage — evolve form", () => {
 
     const mockFetch = vi
       .fn()
-      // First call: GET /api/skills/skill-abc
+      // First call: GET /api/skills/skill-abc (now includes nextVersions)
       .mockResolvedValueOnce({
         ok: true,
         json: async () => mockSkill,
       })
-      // Second call: GET /api/skills (for version chain)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => [mockSkill],
-      })
-      // Third call: GET /api/knowledge-links?type=SKILL&id=skill-abc
+      // Second call: GET /api/knowledge-links?type=SKILL&id=skill-abc
       .mockResolvedValueOnce({
         ok: true,
         json: async () => [],
       })
-      // Fourth call: POST /api/skills/skill-abc (revise)
+      // Third call: POST /api/skills/skill-abc (revise)
       .mockResolvedValueOnce({
         ok: true,
         json: async () => revisedSkill,

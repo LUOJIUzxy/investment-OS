@@ -196,6 +196,10 @@ model InvestmentInsight {
   confidenceReason String?
   deprecatedAt     DateTime?
   deprecatedReason String?
+  version           Int                 @default(1)
+  previousVersionId String?
+  previousVersion   InvestmentInsight?  @relation("InsightVersions", fields: [previousVersionId], references: [id])
+  nextVersions      InvestmentInsight[] @relation("InsightVersions")
   tags             Tag[]     @relation("InsightTags")
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
@@ -211,10 +215,14 @@ model InvestmentPrinciple {
   status           String    @default("DRAFT") // DRAFT | GROWING | CONFIRMED | DEPRECATED
   confidenceScore  Int?      // 0-100 (V1.2 knowledge confidence)
   confidenceReason String?
-  deprecatedAt     DateTime?
-  deprecatedReason String?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  deprecatedAt      DateTime?
+  deprecatedReason  String?
+  version           Int                   @default(1)
+  previousVersionId String?
+  previousVersion   InvestmentPrinciple?  @relation("PrincipleVersions", fields: [previousVersionId], references: [id])
+  nextVersions      InvestmentPrinciple[] @relation("PrincipleVersions")
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
 }
 
 // --- V1.2 Phase 2: KnowledgeLink (generic typed edge; polymorphic, no FKs) ---

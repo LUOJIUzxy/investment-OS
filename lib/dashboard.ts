@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/storage/prisma";
 import { STRATEGY_TYPES } from "@/lib/types";
+import { filterCurrent } from "@/lib/storage/versioning";
 import type { StrategyType } from "@/lib/types";
 import type { TrafficLightValue } from "@/app/components/TrafficLight";
 
@@ -86,17 +87,7 @@ export async function getDashboard(): Promise<DashboardData> {
     },
   });
 
-  // 3. Recent skills — exclude superseded (those that appear as a previousVersionId of another)
-  const supersededResult = await prisma.investmentSkill.findMany({
-    where: { previousVersionId: { not: null } },
-    select: { previousVersionId: true },
-  });
-  const supersededIds = new Set(
-    supersededResult
-      .map((s) => s.previousVersionId)
-      .filter((id): id is string => id !== null),
-  );
-
+  // 3. Recent skills — exclude superseded via filterCurrent (AD-23 shared helper).
   const allSkills = await prisma.investmentSkill.findMany({
     orderBy: { updatedAt: "desc" },
     select: {
@@ -105,12 +96,11 @@ export async function getDashboard(): Promise<DashboardData> {
       market: true,
       strategyType: true,
       version: true,
+      previousVersionId: true,
       updatedAt: true,
     },
   });
-  const recentSkills = allSkills
-    .filter((s) => !supersededIds.has(s.id))
-    .slice(0, 5);
+  const recentSkills = filterCurrent(allSkills).slice(0, 5);
 
   // 4. Strategy performance
   const reviewedActions = await prisma.investmentAction.findMany({
@@ -217,10 +207,12 @@ export async function getDashboard(): Promise<DashboardData> {
   }
 
   // Latest insights (FR-21) — knowledge growth surfaced on the cockpit.
-  const insightRows = await prisma.investmentInsight.findMany({
-    orderBy: { updatedAt: "desc" },
-    take: 5,
+  // AD-21 amended (Task 6): fetch all, filter superseded via filterCurrent, then cap at 5.
+  // Secondary sort by id desc ensures deterministic tie-breaking when updatedAt is identical.
+  const allInsightRows = await prisma.investmentInsight.findMany({
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
   });
+  const insightRows = filterCurrent(allInsightRows).slice(0, 5);
   // Count SKILL neighbors per insight via KnowledgeLink (AD-22: relatedSkillIds column dropped).
   const skillCountMap = new Map<string, number>();
   if (insightRows.length > 0) {

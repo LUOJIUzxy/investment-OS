@@ -1,11 +1,19 @@
-import { getInsight, updateInsight } from "./insights";
-import { getPrinciple, updatePrinciple } from "./principles";
+import { getInsight, reviseInsight, updateInsightMeta } from "./insights";
+import {
+  getPrinciple,
+  revisePrinciple,
+  updatePrincipleMeta,
+} from "./principles";
 import { getSkill } from "./skills";
 import { updateSkillMeta } from "./skills";
 import { getMistakePattern, updateMistakePattern } from "./patterns";
 import { createLink } from "./knowledgeLinks";
 import { InsightInput, PrincipleInput } from "@/lib/types";
-import type { KnowledgeUpdateInputT } from "@/lib/types";
+import type {
+  InsightInputT,
+  KnowledgeUpdateInputT,
+  PrincipleInputT,
+} from "@/lib/types";
 
 type ApplyResult = { ok: true } | { ok: false; error: string };
 
@@ -19,15 +27,16 @@ function relationFor(
 }
 
 /**
- * Apply an accepted update proposal IN PLACE (AD-18), re-validated by the
- * entity's repo/Zod, then record an additive provenance edge (AD-20).
+ * Apply an accepted update proposal, then record an additive provenance edge (AD-20).
+ *
+ * AD-23: content ops (APPEND/REVISE) for INSIGHT and PRINCIPLE are non-destructive —
+ * they call revise* which creates a new version row. Lifecycle ops (CONFIRM/DEPRECATE)
+ * call update*Meta (in-place).
  *
  * KNOWN LIMITATION — apply is NOT transactional: a rare DB failure between
- * the in-place mutation and the additive provenance-edge write can leave the
- * mutation without its edge. This is acceptable for this phase (edges are
- * additive provenance per AD-20; the mutation itself is Zod-valid). A fully
- * transactional apply is deferred — it would require threading a tx client
- * through the repos, conflicting with AD-18's route-through-repo rule.
+ * the mutation and the additive provenance-edge write can leave the mutation
+ * without its edge. This is acceptable for this phase (edges are additive
+ * provenance per AD-20). A fully transactional apply is deferred.
  */
 export async function applyKnowledgeUpdate(
   input: KnowledgeUpdateInputT,
@@ -46,6 +55,10 @@ export async function applyKnowledgeUpdate(
 
   try {
     const now = new Date();
+    // AD-20: for content ops, the provenance edge targets the NEW version id;
+    // for lifecycle ops (CONFIRM/DEPRECATE) and SKILL/MISTAKE_PATTERN it targets
+    // the original id (in-place mutation, same id).
+    let provenanceTargetId = targetId;
 
     if (targetType === "INSIGHT" || targetType === "PRINCIPLE") {
       const target =
@@ -54,30 +67,109 @@ export async function applyKnowledgeUpdate(
           : await getPrinciple(targetId);
       if (!target) return { ok: false, error: "target not found" };
 
-      const patch: Record<string, unknown> = {};
-      if (updateType === "APPEND")
-        patch.content = `${target.content}\n\n${proposedChange}`;
-      else if (updateType === "REVISE") patch.content = proposedChange;
-      else if (updateType === "CONFIRM") {
-        patch.status = "CONFIRMED";
-        if (typeof confidenceScore === "number")
-          patch.confidenceScore = confidenceScore;
-      } else if (updateType === "DEPRECATE") {
-        patch.status = "DEPRECATED";
-        patch.deprecatedAt = now;
-        patch.deprecatedReason = proposedChange;
-      }
-      // Validate the patch with the entity's Zod (partial) before mutating (AD-6/AD-18).
-      // InsightInput.partial()/PrincipleInput.partial() enforces field contracts
-      // (content is a non-empty string, status is a valid enum, confidenceScore 0–100,
-      // deprecatedAt is a date) on only the fields being updated.
-      // parse() throws on invalid input — caught below → returns { ok: false, error } (→ route 400).
       if (targetType === "INSIGHT") {
-        const validated = InsightInput.partial().parse(patch);
-        await updateInsight(targetId, validated);
+        // Cast: we know targetType === "INSIGHT" so target is InvestmentInsight with tags.
+        // Double-cast through unknown because the union (Insight | Principle) doesn't
+        // overlap with the Insight-specific shape (Principle lacks `source`/`tags`).
+        const insightTarget = target as unknown as {
+          title: string;
+          content: string;
+          source: string;
+          status: string;
+          confidenceScore: number | null;
+          confidenceReason: string | null;
+          tags: { name: string }[];
+        };
+
+        if (contentOp) {
+          // APPEND / REVISE → non-destructive new version (AD-23)
+          const newContent =
+            updateType === "APPEND"
+              ? `${insightTarget.content}\n\n${proposedChange}`
+              : proposedChange;
+          // AD-18: re-validate the assembled input against InsightInput Zod schema
+          // before persisting. Throws a ZodError on invalid content; the outer
+          // try/catch converts it to { ok: false, error: ... }.
+          const parsedInsight = InsightInput.parse({
+            title: insightTarget.title,
+            content: newContent,
+            source: insightTarget.source,
+            status: insightTarget.status,
+            ...(insightTarget.confidenceScore != null
+              ? { confidenceScore: insightTarget.confidenceScore }
+              : {}),
+            ...(insightTarget.confidenceReason != null
+              ? { confidenceReason: insightTarget.confidenceReason }
+              : {}),
+            tags: insightTarget.tags.map((t) => t.name),
+          });
+          const newInsight = await reviseInsight(targetId, parsedInsight);
+          // AD-20: provenance edge targets the new version for content ops.
+          provenanceTargetId = newInsight.id;
+        } else {
+          // CONFIRM / DEPRECATE → in-place lifecycle update (AD-23)
+          const metaPatch: Parameters<typeof updateInsightMeta>[1] = {};
+          if (updateType === "CONFIRM") {
+            metaPatch.status = "CONFIRMED";
+            if (typeof confidenceScore === "number")
+              metaPatch.confidenceScore = confidenceScore;
+          } else if (updateType === "DEPRECATE") {
+            metaPatch.status = "DEPRECATED";
+            metaPatch.deprecatedAt = now;
+            metaPatch.deprecatedReason = proposedChange;
+          }
+          if (Object.keys(metaPatch).length > 0) {
+            await updateInsightMeta(targetId, metaPatch);
+          }
+        }
       } else {
-        const validated = PrincipleInput.partial().parse(patch);
-        await updatePrinciple(targetId, validated);
+        // PRINCIPLE — mirrors INSIGHT branch (AD-23), minus tags/source.
+        const principleTarget = target as unknown as {
+          title: string;
+          content: string;
+          status: string;
+          confidenceScore: number | null;
+          confidenceReason: string | null;
+        };
+
+        if (contentOp) {
+          // APPEND / REVISE → non-destructive new version (AD-23)
+          const newContent =
+            updateType === "APPEND"
+              ? `${principleTarget.content}\n\n${proposedChange}`
+              : proposedChange;
+          // AD-18: re-validate the assembled input against PrincipleInput Zod
+          // schema before persisting. Throws on invalid content.
+          const parsedPrinciple = PrincipleInput.parse({
+            title: principleTarget.title,
+            content: newContent,
+            status: principleTarget.status,
+            ...(principleTarget.confidenceScore != null
+              ? { confidenceScore: principleTarget.confidenceScore }
+              : {}),
+            ...(principleTarget.confidenceReason != null
+              ? { confidenceReason: principleTarget.confidenceReason }
+              : {}),
+          });
+          const newPrinciple = await revisePrinciple(targetId, parsedPrinciple);
+          // AD-20: provenance edge targets the new version for content ops.
+          provenanceTargetId = newPrinciple.id;
+        } else {
+          // CONFIRM / DEPRECATE → in-place lifecycle update (AD-23)
+          const metaPatch: Parameters<typeof updatePrincipleMeta>[1] = {};
+          if (updateType === "CONFIRM") {
+            metaPatch.status = "CONFIRMED";
+            if (typeof confidenceScore === "number")
+              metaPatch.confidenceScore = confidenceScore;
+          } else if (updateType === "DEPRECATE") {
+            metaPatch.status = "DEPRECATED";
+            metaPatch.deprecatedAt = now;
+            metaPatch.deprecatedReason = proposedChange;
+          }
+          if (Object.keys(metaPatch).length > 0) {
+            await updatePrincipleMeta(targetId, metaPatch);
+          }
+        }
       }
     } else {
       // SKILL | MISTAKE_PATTERN — CONFIRM/DEPRECATE only (content ops rejected above).
@@ -108,11 +200,13 @@ export async function applyKnowledgeUpdate(
     }
 
     // Additive provenance edge: CONVERSATION <relation> <targetType> (AD-20; via createLink, AD-16).
+    // For content ops (APPEND/REVISE), provenanceTargetId is the NEW version id.
+    // For lifecycle ops and SKILL/MISTAKE_PATTERN it equals the original targetId.
     await createLink({
       sourceType: "CONVERSATION",
       sourceId: input.conversationId,
       targetType,
-      targetId,
+      targetId: provenanceTargetId,
       relationType: relationFor(updateType),
       reason: input.reason,
       confidenceScore,

@@ -4,6 +4,8 @@ import {
   createPrinciple,
   getPrinciple,
   listPrinciples,
+  revisePrinciple,
+  updatePrincipleMeta,
 } from "@/lib/storage/principles";
 
 beforeEach(async () => {
@@ -51,5 +53,25 @@ describe("principles storage", () => {
     });
     const confirmed = await listPrinciples({ status: "CONFIRMED" });
     expect(confirmed.map((p) => p.title)).toEqual(["Confirmed one"]);
+  });
+
+  it("filtered list does not return superseded rows (leak guard)", async () => {
+    const v1 = await createPrinciple({
+      title: "P",
+      content: "c",
+      status: "DRAFT",
+    });
+    const v2 = await revisePrinciple(v1.id, {
+      title: "P",
+      content: "c v2",
+      status: "DRAFT",
+    });
+    // set v2 status to CONFIRMED — v1 remains DRAFT but is superseded
+    await updatePrincipleMeta(v2.id, { status: "CONFIRMED" });
+    const drafts = await listPrinciples({ status: "DRAFT" });
+    // v1 is DRAFT but superseded by v2 — must not appear
+    expect(drafts.map((p) => p.id)).not.toContain(v1.id);
+    // v2 is now CONFIRMED so also not in DRAFT list
+    expect(drafts.map((p) => p.id)).not.toContain(v2.id);
   });
 });

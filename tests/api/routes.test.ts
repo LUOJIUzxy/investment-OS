@@ -444,6 +444,58 @@ describe("POST /api/skills/[id] (revise)", () => {
 });
 
 // ---------------------------------------------------------------------------
+// GET /api/skills/[id] — nextVersions (version chain, C3)
+// ---------------------------------------------------------------------------
+describe("GET /api/skills/[id] includes nextVersions in 3-chain", () => {
+  it("viewing v1 returns v2 as immediate successor even though v2 is superseded", async () => {
+    // Create v1
+    const v1 = await (
+      await skillsPOST(
+        makeRequest("/api/skills", "POST", {
+          name: "Skill v1",
+          market: "WEB3",
+          strategyType: "SHORT_TERM_SENTIMENT",
+        }),
+      )
+    ).json();
+
+    // Revise v1 → v2
+    const v2 = await (
+      await skillByIdPOST(
+        makeRequest(`/api/skills/${v1.id}`, "POST", {
+          name: "Skill v2",
+          market: "WEB3",
+          strategyType: "SHORT_TERM_SENTIMENT",
+        }),
+        { params: Promise.resolve({ id: v1.id }) },
+      )
+    ).json();
+
+    // Revise v2 → v3 (v2 is now superseded; not returned by GET /api/skills)
+    await skillByIdPOST(
+      makeRequest(`/api/skills/${v2.id}`, "POST", {
+        name: "Skill v3",
+        market: "WEB3",
+        strategyType: "SHORT_TERM_SENTIMENT",
+      }),
+      { params: Promise.resolve({ id: v2.id }) },
+    );
+
+    // GET v1 — nextVersions must include v2
+    const res = await skillByIdGET(makeRequest(`/api/skills/${v1.id}`, "GET"), {
+      params: Promise.resolve({ id: v1.id }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(Array.isArray(body.nextVersions)).toBe(true);
+    expect(body.nextVersions).toHaveLength(1);
+    expect(body.nextVersions[0].id).toBe(v2.id);
+    expect(body.nextVersions[0].version).toBe(2);
+    expect(body.nextVersions[0].name).toBe("Skill v2");
+  });
+});
+
+// ---------------------------------------------------------------------------
 // POST /api/skills/extract
 // ---------------------------------------------------------------------------
 describe("POST /api/skills/extract", () => {
