@@ -4,6 +4,7 @@ import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
 import { Card } from "@/app/components/Card";
 import { TextArea } from "@/app/components/Field";
+import KnowledgeNeighborhood from "@/app/components/KnowledgeNeighborhood";
 import {
   SkillFields,
   SkillFormState,
@@ -29,15 +30,6 @@ interface Skill {
   evolutionNotes?: string | null;
   createdAt: string;
   updatedAt: string;
-}
-
-interface RelatedNode {
-  linkId: string;
-  relationType: string;
-  reason: string | null;
-  confidenceScore: number | null;
-  direction: "out" | "in";
-  node: { type: string; id: string; label: string };
 }
 
 function skillToFormState(skill: Skill): SkillFormState {
@@ -99,7 +91,6 @@ export default function SkillDetailPage() {
   const [newerVersions, setNewerVersions] = useState<Skill[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [related, setRelated] = useState<RelatedNode[]>([]);
 
   // Evolve form state
   const [showEvolve, setShowEvolve] = useState(false);
@@ -126,13 +117,6 @@ export default function SkillDetailPage() {
         );
       })
       .finally(() => setLoading(false));
-  }, [id]);
-
-  useEffect(() => {
-    if (!id) return;
-    getJSON<RelatedNode[]>(`/api/knowledge-links?type=SKILL&id=${id}`)
-      .then(setRelated)
-      .catch(() => setRelated([]));
   }, [id]);
 
   function patchEvolve(p: Partial<SkillFormState>) {
@@ -186,8 +170,6 @@ export default function SkillDetailPage() {
       </div>
     );
   }
-
-  const relatedCases = related.filter((r) => r.node.type === "ACTION");
 
   return (
     <div
@@ -299,58 +281,13 @@ export default function SkillDetailPage() {
           />
           <DetailRow label="Positive Example" value={skill.positiveExample} />
           <DetailRow label="Negative Example" value={skill.negativeExample} />
-          {relatedCases.length > 0 && (
-            <div>
-              <span
-                style={{
-                  color: "var(--muted)",
-                  fontSize: "0.8rem",
-                  fontWeight: 500,
-                  letterSpacing: "0.02em",
-                }}
-              >
-                Related Cases
-              </span>
-              <div
-                style={{
-                  marginTop: "0.25rem",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.5rem",
-                }}
-              >
-                {relatedCases.map((r) => (
-                  <div key={r.linkId} style={{ fontSize: "0.8rem" }}>
-                    <Link
-                      href={`/actions/${r.node.id}`}
-                      style={{
-                        color: "var(--accent)",
-                        textDecoration: "none",
-                      }}
-                    >
-                      {r.node.label}
-                    </Link>
-                    {r.reason && (
-                      <p
-                        style={{
-                          color: "var(--muted)",
-                          fontSize: "0.75rem",
-                          marginTop: "0.25rem",
-                        }}
-                      >
-                        {r.reason}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
           {skill.evolutionNotes && (
             <DetailRow label="Evolution Notes" value={skill.evolutionNotes} />
           )}
         </div>
       </Card>
+
+      <KnowledgeNeighborhood type="SKILL" id={id} />
 
       {/* Evolve this skill */}
       <Card title="Evolve this skill">

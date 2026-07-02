@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("next/navigation", () => ({
@@ -6,18 +6,13 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "skill-1" }),
 }));
 
-describe("Skill detail page - related cases from knowledge links", () => {
-  beforeEach(() => {
-    vi.stubGlobal("fetch", vi.fn());
-  });
-
+describe("Skill detail page - KnowledgeNeighborhood (shared component)", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.resetModules();
   });
 
-  it("fetches related cases from /api/knowledge-links?type=SKILL&id=<id> and renders ACTION nodes", async () => {
-    const mockFetch = vi.fn();
-
+  it("fetches knowledge links from /api/knowledge-links?type=SKILL&id=<id> and renders ALL neighbor types", async () => {
     // URL-matched stubs (not positional): the page fires several fetches whose
     // order is not guaranteed, so match by URL rather than call index.
     const skillData = {
@@ -77,15 +72,20 @@ describe("Skill detail page - related cases from knowledge links", () => {
         },
       },
     ];
-    mockFetch.mockImplementation((url: string) => {
-      if (url.includes("/api/knowledge-links"))
-        return Promise.resolve({ ok: true, json: async () => knowledgeLinks });
-      if (url.includes("/api/skills/skill-1"))
-        return Promise.resolve({ ok: true, json: async () => skillData });
-      return Promise.resolve({ ok: true, json: async () => [] }); // version-list etc.
-    });
 
-    vi.stubGlobal("fetch", mockFetch);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes("/api/knowledge-links"))
+          return Promise.resolve({
+            ok: true,
+            json: async () => knowledgeLinks,
+          });
+        if (url.includes("/api/skills/skill-1"))
+          return Promise.resolve({ ok: true, json: async () => skillData });
+        return Promise.resolve({ ok: true, json: async () => [] }); // version-list etc.
+      }),
+    );
 
     const { default: SkillDetailPage } = await import("@/app/skills/[id]/page");
     render(<SkillDetailPage />);
@@ -95,13 +95,17 @@ describe("Skill detail page - related cases from knowledge links", () => {
       expect(screen.getByText("Buy Value Dip")).toBeInTheDocument();
     });
 
-    // Verify that the fetch was called for knowledge links
-    const knowledgeLinksCall = mockFetch.mock.calls.find((call: any[]) =>
-      call[0]?.includes("/api/knowledge-links?type=SKILL&id=skill-1"),
+    // Verify that the fetch was called for knowledge links with the correct URL
+    const calls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls.map(
+      (c) => c[0] as string,
     );
-    expect(knowledgeLinksCall).toBeDefined();
+    expect(
+      calls.some((url) =>
+        url.includes("/api/knowledge-links?type=SKILL&id=skill-1"),
+      ),
+    ).toBe(true);
 
-    // Verify that ACTION-type neighbors are rendered
+    // KnowledgeNeighborhood renders ALL neighbor types — ACTION nodes render
     await waitFor(() => {
       expect(screen.getByText("AAPL Mar 2024 dip buy")).toBeInTheDocument();
       expect(
@@ -109,27 +113,18 @@ describe("Skill detail page - related cases from knowledge links", () => {
       ).toBeInTheDocument();
     });
 
-    // Verify that INSIGHT-type neighbors are NOT rendered (only ACTION)
-    expect(
-      screen.queryByText("Fed interest rate decisions"),
-    ).not.toBeInTheDocument();
+    // INSIGHT-type neighbors are now also rendered (shared component shows all types, not just ACTIONs)
+    await waitFor(() => {
+      expect(
+        screen.getByText("Fed interest rate decisions"),
+      ).toBeInTheDocument();
+    });
 
-    // Verify that links point to /actions/<id>
-    const actionLinks = screen.getAllByRole("link");
-    const aaplLink = actionLinks.find((l) =>
-      l.getAttribute("href")?.includes("/actions/action-aapl-dip"),
-    );
-    expect(aaplLink).toBeDefined();
-
-    const msftLink = actionLinks.find((l) =>
-      l.getAttribute("href")?.includes("/actions/action-msft-accumulate"),
-    );
-    expect(msftLink).toBeDefined();
+    // "Related knowledge" heading comes from KnowledgeNeighborhood
+    expect(screen.getByText("Related knowledge")).toBeInTheDocument();
   });
 
-  it("shows related cases section only when ACTION neighbors exist", async () => {
-    const mockFetch = vi.fn();
-
+  it("renders INSIGHT-only neighbors in Related knowledge panel — no old Related Cases heading", async () => {
     // URL-matched stubs (not positional).
     const skillData = {
       id: "skill-1", // useParams is mocked to skill-1 for both tests
@@ -164,15 +159,20 @@ describe("Skill detail page - related cases from knowledge links", () => {
         },
       },
     ];
-    mockFetch.mockImplementation((url: string) => {
-      if (url.includes("/api/knowledge-links"))
-        return Promise.resolve({ ok: true, json: async () => knowledgeLinks });
-      if (url.includes("/api/skills/skill-1"))
-        return Promise.resolve({ ok: true, json: async () => skillData });
-      return Promise.resolve({ ok: true, json: async () => [] });
-    });
 
-    vi.stubGlobal("fetch", mockFetch);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes("/api/knowledge-links"))
+          return Promise.resolve({
+            ok: true,
+            json: async () => knowledgeLinks,
+          });
+        if (url.includes("/api/skills/skill-1"))
+          return Promise.resolve({ ok: true, json: async () => skillData });
+        return Promise.resolve({ ok: true, json: async () => [] });
+      }),
+    );
 
     const { default: SkillDetailPage } = await import("@/app/skills/[id]/page");
     render(<SkillDetailPage />);
@@ -181,7 +181,16 @@ describe("Skill detail page - related cases from knowledge links", () => {
       expect(screen.getByText("Hedge Strategy")).toBeInTheDocument();
     });
 
-    // Related cases section should not appear if no ACTION nodes
+    // Shared component renders INSIGHT neighbors — they now appear (previously filtered out).
+    // The label appears in both the SVG ego-graph <text> and the <a> link, so use getAllByText.
+    await waitFor(() => {
+      expect(screen.getAllByText("Options volatility").length).toBeGreaterThan(
+        0,
+      );
+    });
+
+    // The old bespoke "Related Cases" heading is gone; the shared heading is "Related knowledge"
     expect(screen.queryByText(/Related Cases/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Related knowledge")).toBeInTheDocument();
   });
 });

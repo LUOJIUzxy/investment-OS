@@ -4,54 +4,13 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Card } from "@/app/components/Card";
 import { TrafficLight } from "@/app/components/TrafficLight";
-import type { TrafficLightValue } from "@/app/components/TrafficLight";
 import { getJSON, postJSON } from "@/lib/client";
-
-interface RelatedAction {
-  id: string;
-  asset?: { name: string; ticker?: string | null } | null;
-}
-
-interface MistakePattern {
-  id: string;
-  key: string;
-  name: string;
-  description?: string | null;
-  severity: "LOW" | "MEDIUM" | "HIGH";
-  occurrenceCount: number;
-  cumulativeImpact: number;
-  lastSeen?: string | null;
-  relatedActions: RelatedAction[];
-  createdAt: string;
-  updatedAt: string;
-}
-
-function severityToLight(severity: string): TrafficLightValue {
-  if (severity === "HIGH") return "RED";
-  if (severity === "MEDIUM") return "YELLOW";
-  return "GREEN";
-}
-
-// cumulativeImpact is a unitless severity magnitude (summed from parsed
-// price-movement magnitudes), not a currency. Render it as a plain number.
-function formatImpact(n: number): string {
-  const abs = Math.abs(n);
-  if (abs >= 1000) return `${(abs / 1000).toFixed(1)}k`;
-  return abs.toFixed(abs < 10 && abs % 1 !== 0 ? 1 : 0);
-}
-
-function formatDate(iso?: string | null): string {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleDateString(undefined, {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  } catch {
-    return "—";
-  }
-}
+import {
+  type MistakePattern,
+  severityToLight,
+  formatImpact,
+  formatDate,
+} from "./helpers";
 
 export default function PatternsPage() {
   const [patterns, setPatterns] = useState<MistakePattern[] | null>(null);
@@ -227,7 +186,12 @@ export default function PatternsPage() {
                       margin: 0,
                     }}
                   >
-                    {pattern.name}
+                    <Link
+                      href={`/patterns/${pattern.id}`}
+                      style={{ color: "inherit", textDecoration: "none" }}
+                    >
+                      {pattern.name}
+                    </Link>
                   </h2>
                 </div>
                 <div
@@ -293,7 +257,11 @@ export default function PatternsPage() {
                     Related Actions
                   </p>
                   <div
-                    style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "0.4rem",
+                    }}
                   >
                     {pattern.relatedActions.map((action) => (
                       <Link

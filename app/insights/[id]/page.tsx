@@ -6,6 +6,7 @@ import { getJSON, patchJSON, deleteJSON } from "@/lib/client";
 import { Card } from "@/app/components/Card";
 import { TextArea, SelectField } from "@/app/components/Field";
 import { INSIGHT_STATUSES } from "@/lib/types";
+import KnowledgeNeighborhood from "@/app/components/KnowledgeNeighborhood";
 
 interface Insight {
   id: string;
@@ -19,15 +20,6 @@ interface Insight {
   deprecatedReason?: string | null;
 }
 
-interface RelatedNode {
-  linkId: string;
-  relationType: string;
-  reason: string | null;
-  confidenceScore: number | null;
-  direction: "out" | "in";
-  node: { type: string; id: string; label: string };
-}
-
 export default function InsightDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -37,7 +29,6 @@ export default function InsightDetailPage() {
   const [status, setStatus] = useState("DRAFT");
   const [confidence, setConfidence] = useState("");
   const [error, setError] = useState("");
-  const [related, setRelated] = useState<RelatedNode[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -54,13 +45,6 @@ export default function InsightDetailPage() {
   useEffect(() => {
     load();
   }, [load]);
-
-  useEffect(() => {
-    if (!id) return;
-    getJSON<RelatedNode[]>(`/api/knowledge-links?type=INSIGHT&id=${id}`)
-      .then(setRelated)
-      .catch(() => setRelated([]));
-  }, [id]);
 
   async function save() {
     try {
@@ -166,21 +150,7 @@ export default function InsightDetailPage() {
           )}
         </Card>
 
-        {related.length > 0 && (
-          <Card title="Related knowledge">
-            {related.map((r) => (
-              <p key={r.linkId} style={{ fontSize: "0.8rem", margin: "4px 0" }}>
-                <span style={{ color: "var(--muted)" }}>
-                  {r.direction === "out" ? "→" : "←"}{" "}
-                  {r.relationType.toLowerCase().replace(/_/g, " ")} (
-                  {r.node.type.toLowerCase()}):
-                </span>{" "}
-                {r.node.label}
-                {r.reason ? ` — ${r.reason}` : ""}
-              </p>
-            ))}
-          </Card>
-        )}
+        <KnowledgeNeighborhood type="INSIGHT" id={id} />
 
         {error && (
           <p role="alert" style={{ color: "var(--red)", fontSize: "0.85rem" }}>
