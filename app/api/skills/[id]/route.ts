@@ -1,4 +1,8 @@
-import { getSkill, reviseSkill } from "@/lib/storage/skills";
+import {
+  getSkill,
+  reviseSkill,
+  getSkillSuccessors,
+} from "@/lib/storage/skills";
 import { readJsonBody } from "@/lib/api/json";
 import { createLink } from "@/lib/storage/knowledgeLinks";
 import { SkillDraft } from "@/lib/types";
@@ -13,9 +17,12 @@ export async function GET(
   ctx: { params: Promise<{ id: string }> },
 ) {
   const { id } = await ctx.params;
-  const skill = await getSkill(id);
+  const [skill, nextVersions] = await Promise.all([
+    getSkill(id),
+    getSkillSuccessors(id),
+  ]);
   if (!skill) return Response.json({ error: "Not found" }, { status: 404 });
-  return Response.json(skill);
+  return Response.json({ ...skill, nextVersions });
 }
 
 export async function POST(

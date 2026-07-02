@@ -35,6 +35,8 @@ export async function carryForwardEdges(
         targetType: l.targetType,
         targetId: l.targetId,
         relationType: l.relationType,
+        reason: l.reason ?? undefined,
+        confidenceScore: l.confidenceScore ?? undefined,
       } as KnowledgeLinkInputT);
     }
     if (l.targetType === nodeType && l.targetId === fromId) {
@@ -44,6 +46,8 @@ export async function carryForwardEdges(
         targetType: nodeType,
         targetId: toId,
         relationType: l.relationType,
+        reason: l.reason ?? undefined,
+        confidenceScore: l.confidenceScore ?? undefined,
       } as KnowledgeLinkInputT);
     }
   }

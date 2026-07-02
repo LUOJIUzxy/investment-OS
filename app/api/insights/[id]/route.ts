@@ -3,6 +3,7 @@ import {
   reviseInsight,
   updateInsightMeta,
   deleteInsight,
+  getInsightSuccessors,
 } from "@/lib/storage/insights";
 import { readJsonBody } from "@/lib/api/json";
 import { InsightInput, INSIGHT_STATUSES } from "@/lib/types";
@@ -23,9 +24,12 @@ export async function GET(
   ctx: { params: Promise<{ id: string }> },
 ) {
   const { id } = await ctx.params;
-  const insight = await getInsight(id);
+  const [insight, nextVersions] = await Promise.all([
+    getInsight(id),
+    getInsightSuccessors(id),
+  ]);
   if (!insight) return Response.json({ error: "Not found" }, { status: 404 });
-  return Response.json(insight);
+  return Response.json({ ...insight, nextVersions });
 }
 
 export async function POST(

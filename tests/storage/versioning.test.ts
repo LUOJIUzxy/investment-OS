@@ -76,4 +76,26 @@ describe("carryForwardEdges", () => {
     // old version keeps its edges (immutable, AD-16d)
     expect((await getLinksFor("INSIGHT", "i1")).length).toBe(2);
   });
+
+  it("preserves reason and confidenceScore on the carried-forward edge (C1)", async () => {
+    await createLink({
+      sourceType: "INSIGHT",
+      sourceId: "i1",
+      targetType: "PRINCIPLE",
+      targetId: "p1",
+      relationType: "SUPPORTS",
+      reason: "Empirical evidence from 2025",
+      confidenceScore: 75,
+    });
+
+    await carryForwardEdges("INSIGHT", "i1", "i2");
+
+    const links = await getLinksFor("INSIGHT", "i2");
+    const carried = links.find(
+      (l) => l.sourceId === "i2" && l.targetId === "p1",
+    );
+    expect(carried).toBeDefined();
+    expect(carried!.reason).toBe("Empirical evidence from 2025");
+    expect(carried!.confidenceScore).toBe(75);
+  });
 });

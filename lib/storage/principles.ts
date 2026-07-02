@@ -62,3 +62,12 @@ export async function updatePrincipleMeta(
 ) {
   return prisma.investmentPrinciple.update({ where: { id }, data });
 }
+
+/** AD-23: immediate successors of a principle (those whose previousVersionId === id). */
+export async function getPrincipleSuccessors(id: string) {
+  return prisma.investmentPrinciple.findMany({
+    where: { previousVersionId: id },
+    select: { id: true, version: true, title: true },
+    orderBy: { version: "asc" },
+  });
+}

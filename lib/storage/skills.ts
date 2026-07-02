@@ -67,3 +67,12 @@ export async function reviseSkill(prevId: string, d: SkillData) {
 
   return newSkill;
 }
+
+/** AD-23: immediate successors of a skill (those whose previousVersionId === id). */
+export async function getSkillSuccessors(id: string) {
+  return prisma.investmentSkill.findMany({
+    where: { previousVersionId: id },
+    select: { id: true, version: true, name: true },
+    orderBy: { version: "asc" },
+  });
+}

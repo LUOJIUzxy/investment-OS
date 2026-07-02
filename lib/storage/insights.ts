@@ -89,3 +89,12 @@ export async function deleteInsight(id: string) {
   await deleteLinksFor("INSIGHT", id);
   return prisma.investmentInsight.delete({ where: { id } });
 }
+
+/** AD-23: immediate successors of an insight (those whose previousVersionId === id). */
+export async function getInsightSuccessors(id: string) {
+  return prisma.investmentInsight.findMany({
+    where: { previousVersionId: id },
+    select: { id: true, version: true, title: true },
+    orderBy: { version: "asc" },
+  });
+}

@@ -18,13 +18,16 @@ interface Principle {
   previousVersionId?: string | null;
   deprecatedReason: string | null;
   updatedAt: string;
+  nextVersions?: { id: string; version: number; title: string }[];
 }
 
 export default function PrincipleDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [principle, setPrinciple] = useState<Principle | null>(null);
-  const [newerVersions, setNewerVersions] = useState<Principle[]>([]);
+  const [newerVersions, setNewerVersions] = useState<
+    { id: string; version: number; title: string }[]
+  >([]);
   const [editing, setEditing] = useState(false);
   const [content, setContent] = useState("");
   const [saving, setSaving] = useState(false);
@@ -32,15 +35,10 @@ export default function PrincipleDetailPage() {
 
   const load = useCallback(async () => {
     try {
-      const [p, allPrinciples] = await Promise.all([
-        getJSON<Principle>(`/api/principles/${id}`),
-        getJSON<Principle[]>(`/api/principles`),
-      ]);
+      const p = await getJSON<Principle>(`/api/principles/${id}`);
       setPrinciple(p);
       setContent(p.content);
-      setNewerVersions(
-        allPrinciples.filter((pr) => pr.previousVersionId === id),
-      );
+      setNewerVersions(p.nextVersions ?? []);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load principle");
     }

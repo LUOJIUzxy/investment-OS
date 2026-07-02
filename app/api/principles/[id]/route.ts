@@ -2,6 +2,7 @@ import {
   getPrinciple,
   revisePrinciple,
   updatePrincipleMeta,
+  getPrincipleSuccessors,
 } from "@/lib/storage/principles";
 import { readJsonBody } from "@/lib/api/json";
 import { PrincipleInput, PRINCIPLE_STATUSES } from "@/lib/types";
@@ -22,9 +23,12 @@ export async function GET(
   ctx: { params: Promise<{ id: string }> },
 ) {
   const { id } = await ctx.params;
-  const principle = await getPrinciple(id);
+  const [principle, nextVersions] = await Promise.all([
+    getPrinciple(id),
+    getPrincipleSuccessors(id),
+  ]);
   if (!principle) return Response.json({ error: "Not found" }, { status: 404 });
-  return Response.json(principle);
+  return Response.json({ ...principle, nextVersions });
 }
 
 export async function POST(

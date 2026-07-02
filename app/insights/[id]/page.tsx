@@ -21,13 +21,16 @@ interface Insight {
   tags: { name: string }[];
   updatedAt: string;
   deprecatedReason?: string | null;
+  nextVersions?: { id: string; version: number; title: string }[];
 }
 
 export default function InsightDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [insight, setInsight] = useState<Insight | null>(null);
-  const [newerVersions, setNewerVersions] = useState<Insight[]>([]);
+  const [newerVersions, setNewerVersions] = useState<
+    { id: string; version: number; title: string }[]
+  >([]);
   const [editing, setEditing] = useState(false);
   const [content, setContent] = useState("");
   // Meta-only state (lifecycle, stays on page via PATCH)
@@ -38,17 +41,12 @@ export default function InsightDetailPage() {
 
   const load = useCallback(async () => {
     try {
-      const [i, allInsights] = await Promise.all([
-        getJSON<Insight>(`/api/insights/${id}`),
-        getJSON<Insight[]>(`/api/insights`),
-      ]);
+      const i = await getJSON<Insight>(`/api/insights/${id}`);
       setInsight(i);
       setContent(i.content);
       setStatus(i.status);
       setConfidence(i.confidenceScore != null ? String(i.confidenceScore) : "");
-      setNewerVersions(
-        allInsights.filter((ins) => ins.previousVersionId === id),
-      );
+      setNewerVersions(i.nextVersions ?? []);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load insight");
     }
