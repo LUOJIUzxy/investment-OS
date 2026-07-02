@@ -6,6 +6,7 @@ import {
 } from "@/lib/storage/insights";
 import { readJsonBody } from "@/lib/api/json";
 import { InsightInput, INSIGHT_STATUSES } from "@/lib/types";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 
 const InsightMetaPatch = z
@@ -66,7 +67,13 @@ export async function PATCH(
   }
   try {
     return Response.json(await updateInsightMeta(id, parsed.data));
-  } catch {
+  } catch (e) {
+    if (
+      e instanceof Prisma.PrismaClientKnownRequestError &&
+      e.code === "P2025"
+    ) {
+      return Response.json({ error: "Not found" }, { status: 404 });
+    }
     return Response.json({ error: "Update failed" }, { status: 400 });
   }
 }

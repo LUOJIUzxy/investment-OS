@@ -103,4 +103,14 @@ describe("insights API", () => {
     });
     expect((await createPOST(req)).status).toBe(400);
   });
+
+  it("returns 404 when patching a non-existent insight", async () => {
+    const res = await byIdPATCH(
+      jsonReq("PATCH", { status: "CONFIRMED" }),
+      params("nonexistent-id-12345"),
+    );
+    expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body.error).toBe("Not found");
+  });
 });
