@@ -6,50 +6,13 @@ import { useParams } from "next/navigation";
 import { getJSON } from "@/lib/client";
 import { Card } from "@/app/components/Card";
 import { TrafficLight } from "@/app/components/TrafficLight";
-import type { TrafficLightValue } from "@/app/components/TrafficLight";
 import KnowledgeNeighborhood from "@/app/components/KnowledgeNeighborhood";
-
-interface MistakePattern {
-  id: string;
-  key: string;
-  name: string;
-  description?: string | null;
-  severity: "LOW" | "MEDIUM" | "HIGH";
-  occurrenceCount: number;
-  cumulativeImpact: number;
-  lastSeen?: string | null;
-  confidenceScore?: number | null;
-  confidenceReason?: string | null;
-  deprecatedAt?: string | null;
-  deprecatedReason?: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-function severityToLight(severity: string): TrafficLightValue {
-  if (severity === "HIGH") return "RED";
-  if (severity === "MEDIUM") return "YELLOW";
-  return "GREEN";
-}
-
-function formatImpact(n: number): string {
-  const abs = Math.abs(n);
-  if (abs >= 1000) return `${(abs / 1000).toFixed(1)}k`;
-  return abs.toFixed(abs < 10 && abs % 1 !== 0 ? 1 : 0);
-}
-
-function formatDate(iso?: string | null): string {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleDateString(undefined, {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  } catch {
-    return "—";
-  }
-}
+import {
+  type MistakePattern,
+  severityToLight,
+  formatImpact,
+  formatDate,
+} from "../helpers";
 
 export default function PatternDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -192,11 +155,12 @@ export default function PatternDetailPage() {
             </p>
           )}
         </Card>
+      </div>
 
-        {/* Knowledge graph relationships */}
-        <div style={{ marginTop: "1.25rem" }}>
-          <KnowledgeNeighborhood type="MISTAKE_PATTERN" id={id} />
-        </div>
+      {/* Knowledge graph relationships — always at full opacity; graph edges are
+          independent knowledge data, not part of the deprecated record */}
+      <div style={{ marginTop: "1.25rem" }}>
+        <KnowledgeNeighborhood type="MISTAKE_PATTERN" id={id} />
       </div>
     </main>
   );

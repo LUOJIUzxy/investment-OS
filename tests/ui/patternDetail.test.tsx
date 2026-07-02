@@ -104,5 +104,8 @@ describe("PatternDetailPage", () => {
       expect(screen.getByText("FOMO Buying")).toBeInTheDocument(),
     );
     expect(screen.getByText(/deprecated/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Superseded by a newer analysis/),
+    ).toBeInTheDocument();
   });
 });
