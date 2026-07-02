@@ -118,7 +118,7 @@ describe("applyKnowledgeUpdate (INSIGHT)", () => {
 });
 
 describe("applyKnowledgeUpdate (PRINCIPLE)", () => {
-  it("APPEND appends to content and adds a CONVERSATION UPDATES PRINCIPLE edge", async () => {
+  it("APPEND creates a new non-destructive version and adds a CONVERSATION UPDATES PRINCIPLE edge", async () => {
     const principle = await createPrinciple({
       title: "Cut losses quickly",
       content: "Exit when the thesis breaks.",
@@ -132,9 +132,18 @@ describe("applyKnowledgeUpdate (PRINCIPLE)", () => {
       conversationId: "c1",
     });
     expect(res.ok).toBe(true);
-    const after = await getPrinciple(principle.id);
-    expect(after?.content).toContain("Exit when the thesis breaks.");
-    expect(after?.content).toContain("Never average down on broken theses.");
+    // AD-23: original row is NOT mutated
+    const original = await getPrinciple(principle.id);
+    expect(original?.content).toBe("Exit when the thesis breaks.");
+    // A new version row carries the appended content
+    const newVersion = await prisma.investmentPrinciple.findFirst({
+      where: { previousVersionId: principle.id },
+    });
+    expect(newVersion?.content).toContain("Exit when the thesis breaks.");
+    expect(newVersion?.content).toContain(
+      "Never average down on broken theses.",
+    );
+    // Provenance edge is on the original targetId
     const links = await getLinksFor("PRINCIPLE", principle.id);
     expect(
       links.some(

@@ -1,11 +1,18 @@
 import { getInsight, reviseInsight, updateInsightMeta } from "./insights";
-import { getPrinciple, updatePrinciple } from "./principles";
+import {
+  getPrinciple,
+  revisePrinciple,
+  updatePrincipleMeta,
+} from "./principles";
 import { getSkill } from "./skills";
 import { updateSkillMeta } from "./skills";
 import { getMistakePattern, updateMistakePattern } from "./patterns";
 import { createLink } from "./knowledgeLinks";
-import { PrincipleInput } from "@/lib/types";
-import type { InsightInputT, KnowledgeUpdateInputT } from "@/lib/types";
+import type {
+  InsightInputT,
+  KnowledgeUpdateInputT,
+  PrincipleInputT,
+} from "@/lib/types";
 
 type ApplyResult = { ok: true } | { ok: false; error: string };
 
@@ -21,10 +28,9 @@ function relationFor(
 /**
  * Apply an accepted update proposal, then record an additive provenance edge (AD-20).
  *
- * AD-23: INSIGHT content ops (APPEND/REVISE) are now non-destructive — they call
- * reviseInsight which creates a new version row. Lifecycle ops (CONFIRM/DEPRECATE)
- * for INSIGHT call updateInsightMeta (in-place). Principle continues to use
- * updatePrinciple (Task 6 will add versioning there).
+ * AD-23: content ops (APPEND/REVISE) for INSIGHT and PRINCIPLE are non-destructive —
+ * they call revise* which creates a new version row. Lifecycle ops (CONFIRM/DEPRECATE)
+ * call update*Meta (in-place).
  *
  * KNOWN LIMITATION — apply is NOT transactional: a rare DB failure between
  * the mutation and the additive provenance-edge write can leave the mutation
@@ -106,23 +112,48 @@ export async function applyKnowledgeUpdate(
           }
         }
       } else {
-        // PRINCIPLE — Validate the patch with PrincipleInput.partial() before mutating (AD-6/AD-18).
-        // parse() throws on invalid input — caught below → returns { ok: false, error } (→ route 400).
-        const patch: Record<string, unknown> = {};
-        if (updateType === "APPEND")
-          patch.content = `${target.content}\n\n${proposedChange}`;
-        else if (updateType === "REVISE") patch.content = proposedChange;
-        else if (updateType === "CONFIRM") {
-          patch.status = "CONFIRMED";
-          if (typeof confidenceScore === "number")
-            patch.confidenceScore = confidenceScore;
-        } else if (updateType === "DEPRECATE") {
-          patch.status = "DEPRECATED";
-          patch.deprecatedAt = now;
-          patch.deprecatedReason = proposedChange;
+        // PRINCIPLE — mirrors INSIGHT branch (AD-23), minus tags/source.
+        const principleTarget = target as unknown as {
+          title: string;
+          content: string;
+          status: string;
+          confidenceScore: number | null;
+          confidenceReason: string | null;
+        };
+
+        if (contentOp) {
+          // APPEND / REVISE → non-destructive new version (AD-23)
+          const newContent =
+            updateType === "APPEND"
+              ? `${principleTarget.content}\n\n${proposedChange}`
+              : proposedChange;
+          await revisePrinciple(targetId, {
+            title: principleTarget.title,
+            content: newContent,
+            status: principleTarget.status as PrincipleInputT["status"],
+            ...(principleTarget.confidenceScore != null
+              ? { confidenceScore: principleTarget.confidenceScore }
+              : {}),
+            ...(principleTarget.confidenceReason != null
+              ? { confidenceReason: principleTarget.confidenceReason }
+              : {}),
+          });
+        } else {
+          // CONFIRM / DEPRECATE → in-place lifecycle update (AD-23)
+          const metaPatch: Parameters<typeof updatePrincipleMeta>[1] = {};
+          if (updateType === "CONFIRM") {
+            metaPatch.status = "CONFIRMED";
+            if (typeof confidenceScore === "number")
+              metaPatch.confidenceScore = confidenceScore;
+          } else if (updateType === "DEPRECATE") {
+            metaPatch.status = "DEPRECATED";
+            metaPatch.deprecatedAt = now;
+            metaPatch.deprecatedReason = proposedChange;
+          }
+          if (Object.keys(metaPatch).length > 0) {
+            await updatePrincipleMeta(targetId, metaPatch);
+          }
         }
-        const validated = PrincipleInput.partial().parse(patch);
-        await updatePrinciple(targetId, validated);
       }
     } else {
       // SKILL | MISTAKE_PATTERN — CONFIRM/DEPRECATE only (content ops rejected above).
