@@ -190,134 +190,149 @@ export default function PatternsPage() {
           style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}
         >
           {patterns.map((pattern, idx) => (
-            <Card key={pattern.id}>
-              {/* Pattern header */}
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  marginBottom: "0.75rem",
-                  flexWrap: "wrap",
-                  gap: "0.5rem",
-                }}
-              >
+            <Link
+              key={pattern.id}
+              href={`/patterns/${pattern.id}`}
+              style={{
+                display: "block",
+                textDecoration: "none",
+                color: "inherit",
+              }}
+            >
+              <Card>
+                {/* Pattern header */}
                 <div
                   style={{
                     display: "flex",
+                    justifyContent: "space-between",
                     alignItems: "center",
-                    gap: "0.75rem",
-                  }}
-                >
-                  <span
-                    style={{
-                      color: "var(--muted)",
-                      fontSize: "0.8rem",
-                      fontWeight: 600,
-                      minWidth: "1.5rem",
-                    }}
-                  >
-                    #{idx + 1}
-                  </span>
-                  <h2
-                    style={{
-                      fontSize: "1rem",
-                      fontWeight: 700,
-                      color: "var(--text)",
-                      margin: 0,
-                    }}
-                  >
-                    {pattern.name}
-                  </h2>
-                </div>
-                <div
-                  style={{
-                    display: "flex",
-                    gap: "1rem",
-                    fontSize: "0.8125rem",
-                    color: "var(--muted)",
-                    flexShrink: 0,
-                  }}
-                >
-                  <span>
-                    <strong style={{ color: "var(--text)" }}>
-                      {pattern.occurrenceCount}
-                    </strong>
-                    × occurrences
-                  </span>
-                  <span>
-                    Impact:{" "}
-                    <strong style={{ color: "var(--text)" }}>
-                      {formatImpact(pattern.cumulativeImpact)}
-                    </strong>
-                  </span>
-                  <span>Last seen: {formatDate(pattern.lastSeen)}</span>
-                </div>
-              </div>
-
-              {/* Severity indicator */}
-              <div style={{ marginBottom: "0.75rem" }}>
-                <TrafficLight
-                  light={severityToLight(pattern.severity)}
-                  caption={`Severity: ${pattern.severity}`}
-                />
-              </div>
-
-              {/* Description */}
-              {pattern.description && (
-                <p
-                  style={{
-                    color: "var(--muted)",
-                    fontSize: "0.875rem",
                     marginBottom: "0.75rem",
-                    lineHeight: 1.5,
+                    flexWrap: "wrap",
+                    gap: "0.5rem",
                   }}
                 >
-                  {pattern.description}
-                </p>
-              )}
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.75rem",
+                    }}
+                  >
+                    <span
+                      style={{
+                        color: "var(--muted)",
+                        fontSize: "0.8rem",
+                        fontWeight: 600,
+                        minWidth: "1.5rem",
+                      }}
+                    >
+                      #{idx + 1}
+                    </span>
+                    <h2
+                      style={{
+                        fontSize: "1rem",
+                        fontWeight: 700,
+                        color: "var(--text)",
+                        margin: 0,
+                      }}
+                    >
+                      {pattern.name}
+                    </h2>
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "1rem",
+                      fontSize: "0.8125rem",
+                      color: "var(--muted)",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <span>
+                      <strong style={{ color: "var(--text)" }}>
+                        {pattern.occurrenceCount}
+                      </strong>
+                      × occurrences
+                    </span>
+                    <span>
+                      Impact:{" "}
+                      <strong style={{ color: "var(--text)" }}>
+                        {formatImpact(pattern.cumulativeImpact)}
+                      </strong>
+                    </span>
+                    <span>Last seen: {formatDate(pattern.lastSeen)}</span>
+                  </div>
+                </div>
 
-              {/* Related actions */}
-              {pattern.relatedActions && pattern.relatedActions.length > 0 && (
-                <div>
+                {/* Severity indicator */}
+                <div style={{ marginBottom: "0.75rem" }}>
+                  <TrafficLight
+                    light={severityToLight(pattern.severity)}
+                    caption={`Severity: ${pattern.severity}`}
+                  />
+                </div>
+
+                {/* Description */}
+                {pattern.description && (
                   <p
                     style={{
                       color: "var(--muted)",
-                      fontSize: "0.75rem",
-                      fontWeight: 600,
-                      letterSpacing: "0.04em",
-                      textTransform: "uppercase",
-                      marginBottom: "0.4rem",
+                      fontSize: "0.875rem",
+                      marginBottom: "0.75rem",
+                      lineHeight: 1.5,
                     }}
                   >
-                    Related Actions
+                    {pattern.description}
                   </p>
-                  <div
-                    style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}
-                  >
-                    {pattern.relatedActions.map((action) => (
-                      <Link
-                        key={action.id}
-                        href={`/actions/${action.id}`}
+                )}
+
+                {/* Related actions */}
+                {pattern.relatedActions &&
+                  pattern.relatedActions.length > 0 && (
+                    <div>
+                      <p
                         style={{
-                          fontSize: "0.8125rem",
-                          color: "var(--accent)",
-                          textDecoration: "none",
-                          padding: "0.2rem 0.5rem",
-                          border: "1px solid rgba(255,255,255,0.12)",
-                          borderRadius: 4,
-                          background: "rgba(255,255,255,0.03)",
+                          color: "var(--muted)",
+                          fontSize: "0.75rem",
+                          fontWeight: 600,
+                          letterSpacing: "0.04em",
+                          textTransform: "uppercase",
+                          marginBottom: "0.4rem",
                         }}
                       >
-                        {action.asset?.name
-                          ? `${action.asset.name}${action.asset.ticker ? ` (${action.asset.ticker})` : ""}`
-                          : action.id}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </Card>
+                        Related Actions
+                      </p>
+                      <div
+                        style={{
+                          display: "flex",
+                          flexWrap: "wrap",
+                          gap: "0.4rem",
+                        }}
+                      >
+                        {pattern.relatedActions.map((action) => (
+                          <Link
+                            key={action.id}
+                            href={`/actions/${action.id}`}
+                            style={{
+                              fontSize: "0.8125rem",
+                              color: "var(--accent)",
+                              textDecoration: "none",
+                              padding: "0.2rem 0.5rem",
+                              border: "1px solid rgba(255,255,255,0.12)",
+                              borderRadius: 4,
+                              background: "rgba(255,255,255,0.03)",
+                            }}
+                          >
+                            {action.asset?.name
+                              ? `${action.asset.name}${action.asset.ticker ? ` (${action.asset.ticker})` : ""}`
+                              : action.id}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+              </Card>
+            </Link>
           ))}
         </div>
       )}
