@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { getJSON, postJSON, patchJSON, deleteJSON } from "@/lib/client";
 import { Card } from "@/app/components/Card";
-import { TextArea, SelectField } from "@/app/components/Field";
+import { TextArea, SelectField, TextField } from "@/app/components/Field";
 import { INSIGHT_STATUSES } from "@/lib/types";
 import KnowledgeNeighborhood from "@/app/components/KnowledgeNeighborhood";
 
@@ -15,7 +15,7 @@ interface Insight {
   content: string;
   source: string;
   status: string;
-  confidence: number | null;
+  confidenceScore: number | null;
   version: number;
   previousVersionId?: string | null;
   tags: { name: string }[];
@@ -45,7 +45,7 @@ export default function InsightDetailPage() {
       setInsight(i);
       setContent(i.content);
       setStatus(i.status);
-      setConfidence(i.confidence ? String(i.confidence) : "");
+      setConfidence(i.confidenceScore != null ? String(i.confidenceScore) : "");
       setNewerVersions(
         allInsights.filter((ins) => ins.previousVersionId === id),
       );
@@ -69,8 +69,8 @@ export default function InsightDetailPage() {
         content,
         source: insight.source,
         status: insight.status,
-        ...(insight.confidence != null
-          ? { confidence: insight.confidence }
+        ...(insight.confidenceScore != null
+          ? { confidenceScore: insight.confidenceScore }
           : {}),
         tags: insight.tags.map((t) => t.name),
       });
@@ -148,7 +148,9 @@ export default function InsightDetailPage() {
         style={{ color: "var(--muted)", fontSize: "0.8rem", marginBottom: 8 }}
       >
         {insight.source} · {insight.status}
-        {insight.confidence ? ` · confidence ${insight.confidence}/5` : ""}
+        {insight.confidenceScore != null
+          ? ` · confidence ${insight.confidenceScore}/100`
+          : ""}
         {insight.tags.length
           ? ` · ${insight.tags.map((t) => t.name).join(", ")}`
           : ""}
@@ -247,17 +249,12 @@ export default function InsightDetailPage() {
                 onChange={setStatus}
                 options={INSIGHT_STATUSES.map((s) => ({ value: s, label: s }))}
               />
-              <SelectField
-                label="Confidence"
+              <TextField
+                label="Confidence (0–100)"
                 value={confidence}
                 onChange={setConfidence}
-                options={[
-                  { value: "", label: "—" },
-                  ...[1, 2, 3, 4, 5].map((n) => ({
-                    value: String(n),
-                    label: `${n}/5`,
-                  })),
-                ]}
+                type="number"
+                placeholder="e.g. 75"
               />
               <div>
                 <button

@@ -1,7 +1,7 @@
 import { prisma } from "./prisma";
 import type { InsightInputT } from "@/lib/types";
 import { deleteLinksFor } from "./knowledgeLinks";
-import { filterCurrent, carryForwardEdges } from "./versioning";
+import { carryForwardEdges } from "./versioning";
 
 const include = { tags: true } as const;
 
@@ -32,8 +32,16 @@ export interface InsightFilter {
 }
 
 export async function listInsights(filter: InsightFilter = {}) {
-  const rows = await prisma.investmentInsight.findMany({
+  const superseded = await prisma.investmentInsight.findMany({
+    where: { previousVersionId: { not: null } },
+    select: { previousVersionId: true },
+  });
+  const supersededIds = superseded
+    .map((r) => r.previousVersionId!)
+    .filter(Boolean);
+  return prisma.investmentInsight.findMany({
     where: {
+      id: { notIn: supersededIds },
       status: filter.status,
       source: filter.source,
       ...(filter.tag ? { tags: { some: { name: filter.tag } } } : {}),
@@ -41,7 +49,6 @@ export async function listInsights(filter: InsightFilter = {}) {
     include,
     orderBy: { updatedAt: "desc" },
   });
-  return filterCurrent(rows);
 }
 
 export async function reviseInsight(prevId: string, input: InsightInputT) {

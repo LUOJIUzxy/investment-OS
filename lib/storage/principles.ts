@@ -1,6 +1,6 @@
 import { prisma } from "./prisma";
 import type { PrincipleInputT } from "@/lib/types";
-import { filterCurrent, carryForwardEdges } from "./versioning";
+import { carryForwardEdges } from "./versioning";
 
 export async function createPrinciple(input: PrincipleInputT) {
   const row = await prisma.investmentPrinciple.create({
@@ -18,11 +18,20 @@ export interface PrincipleFilter {
 }
 
 export async function listPrinciples(filter: PrincipleFilter = {}) {
-  const rows = await prisma.investmentPrinciple.findMany({
-    where: { status: filter.status },
+  const superseded = await prisma.investmentPrinciple.findMany({
+    where: { previousVersionId: { not: null } },
+    select: { previousVersionId: true },
+  });
+  const supersededIds = superseded
+    .map((r) => r.previousVersionId!)
+    .filter(Boolean);
+  return prisma.investmentPrinciple.findMany({
+    where: {
+      id: { notIn: supersededIds },
+      status: filter.status,
+    },
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
   });
-  return filterCurrent(rows);
 }
 
 export async function revisePrinciple(prevId: string, input: PrincipleInputT) {

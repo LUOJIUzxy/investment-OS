@@ -45,10 +45,11 @@ export async function POST(
     const insight = await reviseInsight(id, parsed.data);
     return Response.json(insight);
   } catch (e) {
-    return Response.json(
-      { error: e instanceof Error ? e.message : "Revise failed" },
-      { status: 404 },
-    );
+    const msg = e instanceof Error ? e.message : "Revise failed";
+    if (e instanceof Error && e.message.toLowerCase().includes("not found")) {
+      return Response.json({ error: msg }, { status: 404 });
+    }
+    return Response.json({ error: msg }, { status: 500 });
   }
 }
 
