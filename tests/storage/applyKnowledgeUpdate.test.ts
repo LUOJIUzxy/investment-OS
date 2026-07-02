@@ -43,6 +43,7 @@ describe("applyKnowledgeUpdate (INSIGHT)", () => {
     const newVersion = await prisma.investmentInsight.findFirst({
       where: { previousVersionId: ins.id },
     });
+    expect(newVersion).not.toBeNull();
     expect(newVersion?.content).toContain("Discipline sustains it.");
     expect(newVersion?.content).toContain("Speculation interrupts it.");
     // AD-20: Provenance edge targets the NEW version id, not the original
@@ -84,6 +85,7 @@ describe("applyKnowledgeUpdate (INSIGHT)", () => {
     const newVersion = await prisma.investmentInsight.findFirst({
       where: { previousVersionId: ins.id },
     });
+    expect(newVersion).not.toBeNull();
     expect(newVersion?.content).toBe(
       "Consistent discipline, not passive waiting.",
     );
@@ -192,6 +194,7 @@ describe("applyKnowledgeUpdate (PRINCIPLE)", () => {
     const newVersion = await prisma.investmentPrinciple.findFirst({
       where: { previousVersionId: principle.id },
     });
+    expect(newVersion).not.toBeNull();
     expect(newVersion?.content).toContain("Exit when the thesis breaks.");
     expect(newVersion?.content).toContain(
       "Never average down on broken theses.",
@@ -213,6 +216,54 @@ describe("applyKnowledgeUpdate (PRINCIPLE)", () => {
         (l) =>
           l.sourceType === "CONVERSATION" &&
           l.sourceId === "c1" &&
+          l.relationType === "UPDATES",
+      ),
+    ).toBe(false);
+  });
+
+  it("REVISE creates a new non-destructive version and adds a CONVERSATION UPDATES PRINCIPLE edge on the NEW version", async () => {
+    const principle = await createPrinciple({
+      title: "Cut losses quickly",
+      content: "Exit when the thesis breaks.",
+      status: "DRAFT",
+    });
+    const res = await applyKnowledgeUpdate({
+      targetType: "PRINCIPLE",
+      targetId: principle.id,
+      updateType: "REVISE",
+      proposedChange: "Exit decisively when core thesis is disproven.",
+      conversationId: "c3",
+    });
+    expect(res.ok).toBe(true);
+    // AD-23: original row is NOT mutated
+    const original = await getPrinciple(principle.id);
+    expect(original?.content).toBe("Exit when the thesis breaks.");
+    // New version carries the revised content
+    const newVersion = await prisma.investmentPrinciple.findFirst({
+      where: { previousVersionId: principle.id },
+    });
+    expect(newVersion).not.toBeNull();
+    expect(newVersion?.content).toBe(
+      "Exit decisively when core thesis is disproven.",
+    );
+    expect(newVersion?.version).toBe(2);
+    // AD-20: Provenance edge targets the NEW version id
+    const linksOnNew = await getLinksFor("PRINCIPLE", newVersion!.id);
+    expect(
+      linksOnNew.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c3" &&
+          l.relationType === "UPDATES",
+      ),
+    ).toBe(true);
+    // Original id must NOT carry the UPDATES edge
+    const linksOnOriginal = await getLinksFor("PRINCIPLE", principle.id);
+    expect(
+      linksOnOriginal.some(
+        (l) =>
+          l.sourceType === "CONVERSATION" &&
+          l.sourceId === "c3" &&
           l.relationType === "UPDATES",
       ),
     ).toBe(false);
