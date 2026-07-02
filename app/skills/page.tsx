@@ -3,15 +3,8 @@ import Link from "next/link";
 import { listSkills } from "@/lib/storage/skills";
 
 export default async function SkillsPage() {
-  const allSkills = await listSkills();
-
-  // A skill is superseded if another skill's previousVersionId points to it.
-  const supersededIds = new Set(
-    allSkills
-      .map((s) => s.previousVersionId)
-      .filter((id): id is string => id != null),
-  );
-  const latestSkills = allSkills.filter((s) => !supersededIds.has(s.id));
+  // listSkills() already applies filterCurrent — no inline re-filter needed.
+  const latestSkills = await listSkills();
 
   return (
     <div

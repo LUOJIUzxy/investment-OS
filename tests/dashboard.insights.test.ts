@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import { prisma } from "@/lib/storage/prisma";
-import { createInsight } from "@/lib/storage/insights";
+import { createInsight, reviseInsight } from "@/lib/storage/insights";
 import { getDashboard } from "@/lib/dashboard";
 
 beforeEach(async () => {
@@ -12,6 +12,26 @@ afterAll(async () => {
 });
 
 describe("dashboard latestInsights", () => {
+  it("excludes superseded (non-deprecated) insights from latestInsights", async () => {
+    const v1 = await createInsight({
+      title: "Older version insight",
+      content: "x",
+      source: "MANUAL",
+      status: "GROWING",
+    });
+    const v2 = await reviseInsight(v1.id, {
+      title: "Revised version insight",
+      content: "y",
+      source: "MANUAL",
+      status: "GROWING",
+    });
+
+    const d = await getDashboard();
+    const ids = d.latestInsights.map((i) => i.id);
+    expect(ids).toContain(v2.id); // current version must appear
+    expect(ids).not.toContain(v1.id); // superseded version must NOT appear
+  });
+
   it("returns insights newest-first with the expected shape", async () => {
     await createInsight({
       title: "Older insight",
