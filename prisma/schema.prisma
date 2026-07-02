@@ -84,7 +84,6 @@ model InvestmentSkill {
   executionRule         String?
   riskWarning           String?
   invalidationCondition String?
-  relatedCaseIds        String            @default("[]")
   confidence            Int?
   confidenceScore       Int?     // 0-100 (V1.2 knowledge confidence; distinct from legacy 1-5 `confidence`)
   confidenceReason      String?
@@ -187,44 +186,35 @@ model ConversationMessage {
 // carries no knowledge columns.
 
 model InvestmentInsight {
-  id                     String   @id @default(cuid())
-  title                  String
-  content                String
-  source                 String // CONVERSATION | TRADE_REVIEW | JOURNAL | READING | MARKET_OBSERVATION | MANUAL
-  status                 String   @default("DRAFT") // DRAFT | GROWING | CONFIRMED | DEPRECATED
-  confidence             Int?
-  confidenceScore        Int?     // 0-100 (V1.2 knowledge confidence; distinct from legacy 1-5 `confidence`)
-  confidenceReason       String?
-  deprecatedAt           DateTime?
-  deprecatedReason       String?
-  tags                   Tag[]    @relation("InsightTags")
-  relatedActionIds       String   @default("[]")
-  relatedReviewIds       String   @default("[]")
-  relatedJournalIds      String   @default("[]")
-  relatedSkillIds        String   @default("[]")
-  relatedInsightIds      String   @default("[]")
-  relatedConversationIds String   @default("[]")
-  relatedPrincipleIds    String   @default("[]") // reserved for V1.2
-  createdAt              DateTime @default(now())
-  updatedAt              DateTime @updatedAt
+  id               String    @id @default(cuid())
+  title            String
+  content          String
+  source           String // CONVERSATION | TRADE_REVIEW | JOURNAL | READING | MARKET_OBSERVATION | MANUAL
+  status           String    @default("DRAFT") // DRAFT | GROWING | CONFIRMED | DEPRECATED
+  confidence       Int?
+  confidenceScore  Int?      // 0-100 (V1.2 knowledge confidence; distinct from legacy 1-5 `confidence`)
+  confidenceReason String?
+  deprecatedAt     DateTime?
+  deprecatedReason String?
+  tags             Tag[]     @relation("InsightTags")
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 }
 
 // --- V1.2: InvestmentPrinciple (Knowledge layer) ---
 // Mirrors InvestmentInsight (AD-9 JSON-string relation arrays, status lifecycle).
 // No `source` (principles are distilled, not single-sourced) and no tags this slice.
 model InvestmentPrinciple {
-  id                String   @id @default(cuid())
-  title             String
-  content           String
-  status            String   @default("DRAFT") // DRAFT | GROWING | CONFIRMED | DEPRECATED
-  confidenceScore   Int?     // 0-100 (V1.2 knowledge confidence)
-  confidenceReason  String?
-  deprecatedAt      DateTime?
-  deprecatedReason  String?
-  relatedInsightIds String   @default("[]")
-  relatedSkillIds   String   @default("[]")
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id               String    @id @default(cuid())
+  title            String
+  content          String
+  status           String    @default("DRAFT") // DRAFT | GROWING | CONFIRMED | DEPRECATED
+  confidenceScore  Int?      // 0-100 (V1.2 knowledge confidence)
+  confidenceReason String?
+  deprecatedAt     DateTime?
+  deprecatedReason String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 }
 
 // --- V1.2 Phase 2: KnowledgeLink (generic typed edge; polymorphic, no FKs) ---

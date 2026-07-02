@@ -15,11 +15,6 @@ interface Insight {
   status: string;
   confidence: number | null;
   tags: { name: string }[];
-  relatedActionIds: string;
-  relatedSkillIds: string;
-  relatedInsightIds: string;
-  relatedConversationIds: string;
-  relatedReviewIds: string;
   updatedAt: string;
   deprecatedReason?: string | null;
 }

@@ -1,12 +1,14 @@
 import { prisma } from "./prisma";
-import { stringifyIds } from "./json";
 import type { SkillDraftT } from "@/lib/types";
+import { createLink, getLinksFor } from "./knowledgeLinks";
 
 type SkillData = SkillDraftT & { evolutionNotes?: string };
 
+// AD-22: relatedCaseIds is no longer an entity field or a DB column — skill
+// relationships (SKILL RELATED_TO ACTION) are created via createLink by the
+// route after the skill exists. Skill persistence is scalars only.
 function toData(d: SkillData) {
-  const { relatedCaseIds, ...rest } = d;
-  return { ...rest, relatedCaseIds: stringifyIds(relatedCaseIds ?? []) };
+  return { ...d };
 }
 
 export function createSkill(d: SkillData) {
@@ -48,7 +50,7 @@ export async function reviseSkill(prevId: string, d: SkillData) {
   if (!prev) {
     throw new Error(`Cannot revise: skill ${prevId} not found`);
   }
-  return prisma.investmentSkill.create({
+  const newSkill = await prisma.investmentSkill.create({
     data: {
       ...toData(d),
       version: prev.version + 1,
@@ -56,4 +58,26 @@ export async function reviseSkill(prevId: string, d: SkillData) {
     },
     include: { tags: true },
   });
+
+  // Re-create SKILL RELATED_TO ACTION edges from the prior version's edges
+  // (AD-22: relatedCaseIds is no longer an entity field).
+  const prevLinks = await getLinksFor("SKILL", prevId);
+  const caseLinks = prevLinks.filter(
+    (l) =>
+      l.sourceType === "SKILL" &&
+      l.sourceId === prevId &&
+      l.targetType === "ACTION" &&
+      l.relationType === "RELATED_TO",
+  );
+  for (const link of caseLinks) {
+    await createLink({
+      sourceType: "SKILL",
+      sourceId: newSkill.id,
+      targetType: "ACTION",
+      targetId: link.targetId,
+      relationType: "RELATED_TO",
+    });
+  }
+
+  return newSkill;
 }

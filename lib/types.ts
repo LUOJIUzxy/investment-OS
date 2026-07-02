@@ -84,7 +84,6 @@ export const SkillDraft = z.object({
   executionRule: z.string().optional(),
   riskWarning: z.string().optional(),
   invalidationCondition: z.string().optional(),
-  relatedCaseIds: z.array(z.string()).default([]),
   confidence: z.number().int().min(1).max(5).optional(),
 });
 export type SkillDraftT = z.infer<typeof SkillDraft>;
@@ -176,12 +175,6 @@ export const InsightInput = z.object({
   deprecatedAt: z.coerce.date().optional(),
   deprecatedReason: z.string().optional(),
   tags: z.array(z.string()).optional(),
-  relatedActionIds: z.array(z.string()).optional(),
-  relatedReviewIds: z.array(z.string()).optional(),
-  relatedJournalIds: z.array(z.string()).optional(),
-  relatedSkillIds: z.array(z.string()).optional(),
-  relatedInsightIds: z.array(z.string()).optional(),
-  relatedConversationIds: z.array(z.string()).optional(),
 });
 export type InsightInputT = z.infer<typeof InsightInput>;
 
@@ -203,8 +196,6 @@ export const PrincipleInput = z.object({
   confidenceReason: z.string().optional(),
   deprecatedAt: z.coerce.date().optional(),
   deprecatedReason: z.string().optional(),
-  relatedInsightIds: z.array(z.string()).optional(),
-  relatedSkillIds: z.array(z.string()).optional(),
 });
 export type PrincipleInputT = z.infer<typeof PrincipleInput>;
 

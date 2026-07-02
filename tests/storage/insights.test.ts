@@ -7,7 +7,6 @@ import {
   updateInsight,
   deleteInsight,
 } from "@/lib/storage/insights";
-import { parseIds } from "@/lib/storage/json";
 
 beforeEach(async () => {
   await prisma.investmentInsight.deleteMany();
@@ -18,7 +17,9 @@ afterAll(async () => {
 });
 
 describe("insights storage", () => {
-  it("creates and round-trips an insight with relation arrays + tags", async () => {
+  it("creates and round-trips an insight with scalars + tags", async () => {
+    // AD-22: relation arrays no longer written by createInsight — edges are
+    // created via createLink by the route after the entity exists.
     const i = await createInsight({
       title: "Protect compounding",
       content: "A single speculative action can interrupt compounding.",
@@ -26,14 +27,11 @@ describe("insights storage", () => {
       status: "GROWING",
       confidence: 4,
       tags: ["compounding"],
-      relatedConversationIds: ["c1"],
-      relatedSkillIds: ["s1", "s2"],
     });
     const got = await getInsight(i.id);
     expect(got?.title).toBe("Protect compounding");
     expect(got?.status).toBe("GROWING");
-    expect(parseIds(got!.relatedSkillIds)).toEqual(["s1", "s2"]);
-    expect(parseIds(got!.relatedConversationIds)).toEqual(["c1"]);
+    expect(got?.confidence).toBe(4);
     expect(got?.tags.map((t) => t.name)).toEqual(["compounding"]);
   });
 
@@ -58,7 +56,8 @@ describe("insights storage", () => {
     ).toEqual(["A"]);
   });
 
-  it("updates status + relation arrays", async () => {
+  it("updates status", async () => {
+    // AD-22: relation arrays no longer written by updateInsight.
     const i = await createInsight({
       title: "T",
       content: "c",
@@ -67,10 +66,8 @@ describe("insights storage", () => {
     });
     const u = await updateInsight(i.id, {
       status: "CONFIRMED",
-      relatedActionIds: ["a1"],
     });
     expect(u.status).toBe("CONFIRMED");
-    expect(parseIds(u.relatedActionIds)).toEqual(["a1"]);
   });
 
   it("deletes an insight", async () => {

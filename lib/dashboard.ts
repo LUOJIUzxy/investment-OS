@@ -1,5 +1,4 @@
 import { prisma } from "@/lib/storage/prisma";
-import { parseIds } from "@/lib/storage/json";
 import { STRATEGY_TYPES } from "@/lib/types";
 import type { StrategyType } from "@/lib/types";
 import type { TrafficLightValue } from "@/app/components/TrafficLight";
@@ -222,13 +221,32 @@ export async function getDashboard(): Promise<DashboardData> {
     orderBy: { updatedAt: "desc" },
     take: 5,
   });
+  // Count SKILL neighbors per insight via KnowledgeLink (AD-22: relatedSkillIds column dropped).
+  const skillCountMap = new Map<string, number>();
+  if (insightRows.length > 0) {
+    const insightIds = insightRows.map((i) => i.id);
+    const skillLinks = await prisma.knowledgeLink.findMany({
+      where: {
+        sourceType: "INSIGHT",
+        sourceId: { in: insightIds },
+        targetType: "SKILL",
+      },
+      select: { sourceId: true },
+    });
+    for (const link of skillLinks) {
+      skillCountMap.set(
+        link.sourceId,
+        (skillCountMap.get(link.sourceId) ?? 0) + 1,
+      );
+    }
+  }
   const latestInsights: LatestInsight[] = insightRows.map((i) => ({
     id: i.id,
     title: i.title,
     status: i.status,
     confidence: i.confidence,
     source: i.source,
-    relatedSkillCount: parseIds(i.relatedSkillIds).length,
+    relatedSkillCount: skillCountMap.get(i.id) ?? 0,
     updatedAt: i.updatedAt,
   }));
 

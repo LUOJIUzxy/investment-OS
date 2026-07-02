@@ -59,12 +59,12 @@ describe("conversations storage", () => {
 
   it("deleting a conversation keeps distilled insights (AD-8)", async () => {
     const c = await createConversation();
+    // AD-22: relation arrays no longer accepted by createInsight.
     const insight = await createInsight({
       title: "Protect the compounding process",
       content: "...",
       source: "CONVERSATION",
       status: "DRAFT",
-      relatedConversationIds: [c.id],
     });
     await deleteConversation(c.id);
     expect(await getConversation(c.id)).toBeNull();

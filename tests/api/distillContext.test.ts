@@ -105,7 +105,6 @@ describe("distill route builds graph-augmented DistillContext", () => {
       market: "US_STOCKS",
       strategyType: "OTHER",
       scenario: "Breakout entries requiring volume confirmation.",
-      relatedCaseIds: [],
     });
     const pattern = await prisma.mistakePattern.create({
       data: {

@@ -181,7 +181,6 @@ export class FallbackProvider implements AIProvider {
       executionRule,
       riskWarning,
       invalidationCondition,
-      relatedCaseIds: review?.actionId ? [review.actionId] : [],
       evolutionNotes: `Track outcomes over at least 5 similar setups before adjusting the execution rule.`,
     };
   }

@@ -368,7 +368,6 @@ describe("POST /api/skills", () => {
       name: "Test skill",
       market: "WEB3",
       strategyType: "SHORT_TERM_SENTIMENT",
-      relatedCaseIds: [],
     });
     const res = await skillsPOST(req);
     expect(res.status).toBe(200);
@@ -394,7 +393,6 @@ describe("GET /api/skills/[id]", () => {
         name: "Test skill",
         market: "WEB3",
         strategyType: "SHORT_TERM_SENTIMENT",
-        relatedCaseIds: [],
       }),
     );
     const created = await createRes.json();
@@ -426,7 +424,6 @@ describe("POST /api/skills/[id] (revise)", () => {
         name: "Skill v1",
         market: "WEB3",
         strategyType: "SHORT_TERM_SENTIMENT",
-        relatedCaseIds: [],
       }),
     );
     const created = await createRes.json();
@@ -434,7 +431,6 @@ describe("POST /api/skills/[id] (revise)", () => {
       name: "Skill v2",
       market: "WEB3",
       strategyType: "SHORT_TERM_SENTIMENT",
-      relatedCaseIds: [],
       evolutionNotes: "Updated rule",
     });
     const res = await skillByIdPOST(req, {
