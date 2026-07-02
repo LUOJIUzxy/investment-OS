@@ -4,9 +4,9 @@ import { createLink, getLinksFor } from "./knowledgeLinks";
 
 type SkillData = SkillDraftT & { evolutionNotes?: string };
 
-// AD-22: relatedCaseIds is no longer an entity field — relationships are
-// created via createLink by the route after the entity exists. The column
-// still exists in DB (dropped in Task 4) and will default to "[]".
+// AD-22: relatedCaseIds is no longer an entity field or a DB column — skill
+// relationships (SKILL RELATED_TO ACTION) are created via createLink by the
+// route after the skill exists. Skill persistence is scalars only.
 function toData(d: SkillData) {
   return { ...d };
 }

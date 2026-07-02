@@ -19,8 +19,9 @@ describe("dashboard latestInsights", () => {
       source: "MANUAL",
       status: "DRAFT",
     });
-    // AD-22: relatedSkillIds no longer written by createInsight (edges via createLink).
-    // relatedSkillCount reads from the JSON column which defaults to "[]" → 0.
+    // AD-22: the relatedSkillIds column was dropped. relatedSkillCount is now
+    // computed from KnowledgeLink (INSIGHT→SKILL edges); with no such edges
+    // created here, the count is 0.
     await createInsight({
       title: "Newer insight",
       content: "y",
