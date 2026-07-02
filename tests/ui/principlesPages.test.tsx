@@ -55,12 +55,15 @@ describe("Principle detail", () => {
   it("renders title and content, KnowledgeNeighborhood fetches PRINCIPLE links", async () => {
     mockFetch.mockImplementation((url: string) => {
       if (url.includes("/api/knowledge-links")) return ok([]);
+      if (url === "/api/principles") return ok([]);
       return ok({
         id: "p1",
         title: "Protect the compounding process",
         content: "Never risk ruin. Preserve process continuity.",
         status: "CONFIRMED",
         confidenceScore: 80,
+        version: 1,
+        previousVersionId: null,
         deprecatedReason: null,
       });
     });
@@ -86,12 +89,15 @@ describe("Principle detail", () => {
   it("shows deprecated notice when status is DEPRECATED", async () => {
     mockFetch.mockImplementation((url: string) => {
       if (url.includes("/api/knowledge-links")) return ok([]);
+      if (url === "/api/principles") return ok([]);
       return ok({
         id: "p1",
         title: "An old principle",
         content: "This was superseded.",
         status: "DEPRECATED",
         confidenceScore: null,
+        version: 1,
+        previousVersionId: null,
         deprecatedReason: "Replaced by a better approach",
       });
     });

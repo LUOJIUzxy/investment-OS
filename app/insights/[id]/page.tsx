@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { getJSON, patchJSON, deleteJSON } from "@/lib/client";
+import Link from "next/link";
+import { getJSON, postJSON, patchJSON, deleteJSON } from "@/lib/client";
 import { Card } from "@/app/components/Card";
 import { TextArea, SelectField } from "@/app/components/Field";
 import { INSIGHT_STATUSES } from "@/lib/types";
@@ -15,6 +16,8 @@ interface Insight {
   source: string;
   status: string;
   confidence: number | null;
+  version: number;
+  previousVersionId?: string | null;
   tags: { name: string }[];
   updatedAt: string;
   deprecatedReason?: string | null;
@@ -24,19 +27,28 @@ export default function InsightDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [insight, setInsight] = useState<Insight | null>(null);
+  const [newerVersions, setNewerVersions] = useState<Insight[]>([]);
   const [editing, setEditing] = useState(false);
   const [content, setContent] = useState("");
+  // Meta-only state (lifecycle, stays on page via PATCH)
   const [status, setStatus] = useState("DRAFT");
   const [confidence, setConfidence] = useState("");
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const i = await getJSON<Insight>(`/api/insights/${id}`);
+      const [i, allInsights] = await Promise.all([
+        getJSON<Insight>(`/api/insights/${id}`),
+        getJSON<Insight[]>(`/api/insights`),
+      ]);
       setInsight(i);
       setContent(i.content);
       setStatus(i.status);
       setConfidence(i.confidence ? String(i.confidence) : "");
+      setNewerVersions(
+        allInsights.filter((ins) => ins.previousVersionId === id),
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load insight");
     }
@@ -46,17 +58,43 @@ export default function InsightDetailPage() {
     load();
   }, [load]);
 
-  async function save() {
+  /** Content revision — POST — creates a new version and navigates to it */
+  async function saveRevision() {
+    if (!insight) return;
+    setError("");
+    setSaving(true);
+    try {
+      const newInsight = await postJSON<Insight>(`/api/insights/${id}`, {
+        title: insight.title,
+        content,
+        source: insight.source,
+        status: insight.status,
+        ...(insight.confidence != null
+          ? { confidence: insight.confidence }
+          : {}),
+        tags: insight.tags.map((t) => t.name),
+      });
+      router.push(`/insights/${newInsight.id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to save revision");
+      setSaving(false);
+    }
+  }
+
+  /** Lifecycle change (status / confidence) — PATCH meta — stays on same page */
+  async function saveMeta() {
+    setError("");
+    setSaving(true);
     try {
       await patchJSON(`/api/insights/${id}`, {
-        content,
         status,
-        ...(confidence ? { confidence: parseInt(confidence, 10) } : {}),
+        ...(confidence ? { confidenceScore: parseInt(confidence, 10) } : {}),
       });
-      setEditing(false);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to save");
+      setError(e instanceof Error ? e.message : "Failed to update");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -82,7 +120,30 @@ export default function InsightDetailPage() {
 
   return (
     <main style={{ padding: "1.5rem", maxWidth: 760, margin: "0 auto" }}>
-      <h1 style={{ fontSize: "1.3rem", fontWeight: 700 }}>{insight.title}</h1>
+      {/* Header */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: "0.6rem",
+          marginBottom: 4,
+        }}
+      >
+        <h1 style={{ fontSize: "1.3rem", fontWeight: 700 }}>{insight.title}</h1>
+        <span
+          style={{
+            fontSize: "0.8rem",
+            fontWeight: 600,
+            background: "rgba(255,255,255,0.08)",
+            padding: "0.2rem 0.5rem",
+            borderRadius: 4,
+            color: "var(--muted)",
+            fontFamily: "monospace",
+          }}
+        >
+          v{insight.version}
+        </span>
+      </div>
       <div
         style={{ color: "var(--muted)", fontSize: "0.8rem", marginBottom: 8 }}
       >
@@ -105,7 +166,44 @@ export default function InsightDetailPage() {
         </p>
       )}
 
+      {/* Version chain */}
+      {(insight.previousVersionId || newerVersions.length > 0) && (
+        <Card title="Version chain" style={{ marginBottom: "1rem" }}>
+          <div
+            style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}
+          >
+            {insight.previousVersionId && (
+              <p style={{ fontSize: "0.875rem" }}>
+                <span style={{ color: "var(--muted)" }}>
+                  Previous version:{" "}
+                </span>
+                <Link
+                  href={`/insights/${insight.previousVersionId}`}
+                  style={{ color: "var(--accent)" }}
+                >
+                  {insight.previousVersionId}
+                </Link>
+              </p>
+            )}
+            {newerVersions.map((nv) => (
+              <p key={nv.id} style={{ fontSize: "0.875rem" }}>
+                <span style={{ color: "var(--muted)" }}>
+                  Superseded by (v{nv.version}):{" "}
+                </span>
+                <Link
+                  href={`/insights/${nv.id}`}
+                  style={{ color: "var(--accent)" }}
+                >
+                  {nv.title}
+                </Link>
+              </p>
+            ))}
+          </div>
+        </Card>
+      )}
+
       <div style={{ opacity: insight.status === "DEPRECATED" ? 0.6 : 1 }}>
+        {/* Content — edit creates a new version */}
         <Card>
           {editing ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -115,6 +213,34 @@ export default function InsightDetailPage() {
                 onChange={setContent}
                 rows={6}
               />
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  onClick={saveRevision}
+                  disabled={saving}
+                  style={btn("var(--accent)")}
+                >
+                  {saving ? "Saving…" : "Save Revision"}
+                </button>
+                <button
+                  onClick={() => {
+                    setEditing(false);
+                    setContent(insight.content);
+                  }}
+                  style={btn("var(--panel)")}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p style={{ whiteSpace: "pre-wrap" }}>{insight.content}</p>
+          )}
+        </Card>
+
+        {/* Lifecycle — PATCH meta, stays on same page */}
+        {!editing && (
+          <Card title="Lifecycle" style={{ marginTop: "1rem" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <SelectField
                 label="Status"
                 value={status}
@@ -133,22 +259,18 @@ export default function InsightDetailPage() {
                   })),
                 ]}
               />
-              <div style={{ display: "flex", gap: 8 }}>
-                <button onClick={save} style={btn("var(--accent)")}>
-                  Save
-                </button>
+              <div>
                 <button
-                  onClick={() => setEditing(false)}
-                  style={btn("var(--panel)")}
+                  onClick={saveMeta}
+                  disabled={saving}
+                  style={btn("var(--accent)")}
                 >
-                  Cancel
+                  {saving ? "Updating…" : "Update"}
                 </button>
               </div>
             </div>
-          ) : (
-            <p style={{ whiteSpace: "pre-wrap" }}>{insight.content}</p>
-          )}
-        </Card>
+          </Card>
+        )}
 
         <KnowledgeNeighborhood type="INSIGHT" id={id} />
 
