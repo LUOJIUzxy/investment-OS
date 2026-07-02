@@ -82,4 +82,28 @@ describe("Principle detail", () => {
       ).toBe(true);
     });
   });
+
+  it("shows deprecated notice when status is DEPRECATED", async () => {
+    mockFetch.mockImplementation((url: string) => {
+      if (url.includes("/api/knowledge-links")) return ok([]);
+      return ok({
+        id: "p1",
+        title: "An old principle",
+        content: "This was superseded.",
+        status: "DEPRECATED",
+        confidenceScore: null,
+        deprecatedReason: "Replaced by a better approach",
+      });
+    });
+    render(<PrincipleDetailPage />);
+    await screen.findByText("An old principle");
+    // Both the status line ("DEPRECATED") and the italic notice ("Deprecated —…") render
+    expect(screen.getAllByText(/deprecated/i).length).toBeGreaterThan(0);
+    // The italic deprecated notice includes the reason
+    expect(
+      screen.getByText(/Replaced by a better approach/),
+    ).toBeInTheDocument();
+    // The content card is wrapped at reduced opacity (deemphasis)
+    expect(document.querySelector('[style*="opacity: 0.6"]')).toBeTruthy();
+  });
 });

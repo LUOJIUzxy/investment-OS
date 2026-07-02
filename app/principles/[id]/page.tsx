@@ -12,7 +12,6 @@ interface Principle {
   content: string;
   status: string;
   confidenceScore: number | null;
-  confidenceReason: string | null;
   deprecatedReason: string | null;
   updatedAt: string;
 }
@@ -73,15 +72,9 @@ export default function PrincipleDetailPage() {
         <Card>
           <p style={{ whiteSpace: "pre-wrap" }}>{principle.content}</p>
         </Card>
-
-        {error && (
-          <p role="alert" style={{ color: "var(--red)", fontSize: "0.85rem" }}>
-            {error}
-          </p>
-        )}
-
-        <KnowledgeNeighborhood type="PRINCIPLE" id={id} />
       </div>
+
+      <KnowledgeNeighborhood type="PRINCIPLE" id={id} />
     </main>
   );
 }

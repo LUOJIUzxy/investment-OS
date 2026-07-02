@@ -136,7 +136,8 @@ function EgoGraph({
             y1={cy}
             x2={p.x}
             y2={p.y}
-            stroke="rgba(255,255,255,0.14)"
+            stroke="var(--muted)"
+            strokeOpacity={0.3}
             strokeWidth={1}
           />
           <text
