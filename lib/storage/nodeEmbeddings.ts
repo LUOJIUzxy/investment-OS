@@ -1,7 +1,10 @@
 import { prisma } from "./prisma";
 
 function toFloat32Array(buf: Buffer): Float32Array {
-  return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
+  // slice to guarantee 4-byte alignment — buf.byteOffset may not be aligned
+  return new Float32Array(
+    buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
+  );
 }
 
 export async function upsertEmbedding(

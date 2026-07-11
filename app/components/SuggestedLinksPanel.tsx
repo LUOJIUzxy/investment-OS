@@ -48,7 +48,7 @@ export default function SuggestedLinksPanel({
         targetId: s.nodeId,
         relationType,
       });
-      setCreated((prev) => new Set(prev).add(s.nodeId));
+      setCreated((prev) => new Set(prev).add(`${s.nodeType}:${s.nodeId}`));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to create link");
     }
@@ -87,7 +87,7 @@ export default function SuggestedLinksPanel({
                   marginRight: "0.4rem",
                 }}
               >
-                {s.nodeType.replace("_", " ")}
+                {s.nodeType.replaceAll("_", " ")}
               </span>
               {s.label}
               <span
@@ -102,15 +102,17 @@ export default function SuggestedLinksPanel({
             </span>
             <button
               onClick={() => createLink(s)}
-              disabled={created.has(s.nodeId)}
+              disabled={created.has(`${s.nodeType}:${s.nodeId}`)}
               style={{
                 fontSize: "0.75rem",
                 padding: "0.2rem 0.6rem",
-                cursor: created.has(s.nodeId) ? "default" : "pointer",
-                opacity: created.has(s.nodeId) ? 0.5 : 1,
+                cursor: created.has(`${s.nodeType}:${s.nodeId}`)
+                  ? "default"
+                  : "pointer",
+                opacity: created.has(`${s.nodeType}:${s.nodeId}`) ? 0.5 : 1,
               }}
             >
-              {created.has(s.nodeId) ? "Linked ✓" : "Link"}
+              {created.has(`${s.nodeType}:${s.nodeId}`) ? "Linked ✓" : "Link"}
             </button>
           </li>
         ))}

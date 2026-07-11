@@ -2,6 +2,7 @@ import { prisma } from "./prisma";
 import type { PrincipleInputT } from "@/lib/types";
 import { carryForwardEdges } from "./versioning";
 import { syncEmbedding } from "./embeddingSync";
+import { deleteEmbedding } from "./nodeEmbeddings";
 
 export async function createPrinciple(input: PrincipleInputT) {
   const row = await prisma.investmentPrinciple.create({
@@ -58,6 +59,7 @@ export async function revisePrinciple(prevId: string, input: PrincipleInputT) {
     row.id,
     `${row.title}\n${row.content}`,
   ).catch(() => {});
+  await deleteEmbedding("PRINCIPLE", prevId).catch(() => {});
   return row;
 }
 

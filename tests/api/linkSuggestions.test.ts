@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
+import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import { prisma } from "@/lib/storage/prisma";
 import { createInsight } from "@/lib/storage/insights";
 import { createPrinciple } from "@/lib/storage/principles";

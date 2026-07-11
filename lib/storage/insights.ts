@@ -3,6 +3,7 @@ import type { InsightInputT } from "@/lib/types";
 import { deleteLinksFor } from "./knowledgeLinks";
 import { carryForwardEdges } from "./versioning";
 import { syncEmbedding } from "./embeddingSync";
+import { deleteEmbedding } from "./nodeEmbeddings";
 
 const include = { tags: true } as const;
 
@@ -76,6 +77,7 @@ export async function reviseInsight(prevId: string, input: InsightInputT) {
   await syncEmbedding("INSIGHT", row.id, `${row.title}\n${row.content}`).catch(
     () => {},
   );
+  await deleteEmbedding("INSIGHT", prevId).catch(() => {});
   return row;
 }
 

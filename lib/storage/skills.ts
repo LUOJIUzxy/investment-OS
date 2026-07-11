@@ -2,6 +2,7 @@ import { prisma } from "./prisma";
 import type { SkillDraftT } from "@/lib/types";
 import { filterCurrent, carryForwardEdges } from "./versioning";
 import { syncEmbedding } from "./embeddingSync";
+import { deleteEmbedding } from "./nodeEmbeddings";
 
 type SkillData = SkillDraftT & { evolutionNotes?: string };
 
@@ -74,6 +75,7 @@ export async function reviseSkill(prevId: string, d: SkillData) {
     .filter(Boolean)
     .join("\n");
   await syncEmbedding("SKILL", newSkill.id, text).catch(() => {});
+  await deleteEmbedding("SKILL", prevId).catch(() => {});
 
   return newSkill;
 }
