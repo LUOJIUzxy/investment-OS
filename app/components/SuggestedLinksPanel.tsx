@@ -29,7 +29,9 @@ export default function SuggestedLinksPanel({
 
   useEffect(() => {
     setLoading(true);
-    fetch(`/api/link-suggestions?type=${nodeType}&id=${nodeId}`)
+    fetch(
+      `/api/link-suggestions?type=${encodeURIComponent(nodeType)}&id=${encodeURIComponent(nodeId)}`,
+    )
       .then((r) => r.json())
       .then((data) => {
         setSuggestions(Array.isArray(data) ? data : []);

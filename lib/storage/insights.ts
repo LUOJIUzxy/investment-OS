@@ -91,7 +91,15 @@ export async function updateInsightMeta(
     deprecatedReason?: string;
   },
 ) {
-  return prisma.investmentInsight.update({ where: { id }, data, include });
+  const row = await prisma.investmentInsight.update({
+    where: { id },
+    data,
+    include,
+  });
+  if (data.deprecatedAt || data.status === "DEPRECATED") {
+    await deleteEmbedding("INSIGHT", id).catch(() => {});
+  }
+  return row;
 }
 
 export async function deleteInsight(id: string) {

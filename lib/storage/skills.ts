@@ -40,7 +40,7 @@ export async function listSkills() {
   return filterCurrent(rows);
 }
 
-export function updateSkillMeta(
+export async function updateSkillMeta(
   id: string,
   data: {
     confidenceScore?: number;
@@ -48,7 +48,11 @@ export function updateSkillMeta(
     deprecatedReason?: string;
   },
 ) {
-  return prisma.investmentSkill.update({ where: { id }, data });
+  const row = await prisma.investmentSkill.update({ where: { id }, data });
+  if (data.deprecatedAt) {
+    await deleteEmbedding("SKILL", id).catch(() => {});
+  }
+  return row;
 }
 
 export async function reviseSkill(prevId: string, d: SkillData) {

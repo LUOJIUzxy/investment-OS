@@ -73,7 +73,11 @@ export async function updatePrincipleMeta(
     deprecatedReason?: string;
   },
 ) {
-  return prisma.investmentPrinciple.update({ where: { id }, data });
+  const row = await prisma.investmentPrinciple.update({ where: { id }, data });
+  if (data.deprecatedAt || data.status === "DEPRECATED") {
+    await deleteEmbedding("PRINCIPLE", id).catch(() => {});
+  }
+  return row;
 }
 
 /** AD-23: immediate successors of a principle (those whose previousVersionId === id). */
