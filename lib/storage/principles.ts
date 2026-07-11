@@ -1,11 +1,17 @@
 import { prisma } from "./prisma";
 import type { PrincipleInputT } from "@/lib/types";
 import { carryForwardEdges } from "./versioning";
+import { syncEmbedding } from "./embeddingSync";
 
 export async function createPrinciple(input: PrincipleInputT) {
   const row = await prisma.investmentPrinciple.create({
     data: { ...input },
   });
+  await syncEmbedding(
+    "PRINCIPLE",
+    row.id,
+    `${row.title}\n${row.content}`,
+  ).catch(() => {});
   return row;
 }
 
@@ -47,6 +53,11 @@ export async function revisePrinciple(prevId: string, input: PrincipleInputT) {
     },
   });
   await carryForwardEdges("PRINCIPLE", prevId, row.id);
+  await syncEmbedding(
+    "PRINCIPLE",
+    row.id,
+    `${row.title}\n${row.content}`,
+  ).catch(() => {});
   return row;
 }
 

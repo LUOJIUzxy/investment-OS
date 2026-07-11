@@ -8,6 +8,7 @@ export default defineConfig({
     setupFiles: ["./vitest.setup.ts"],
     globals: true,
     fileParallelism: false,
+    env: { EMBEDDING_PROVIDER: "none" },
   },
   resolve: { alias: { "@": path.resolve(__dirname, ".") } },
 });

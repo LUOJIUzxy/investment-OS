@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import type { ActionInputT } from "@/lib/types";
+import { syncEmbedding } from "./embeddingSync";
 
 const include = { asset: true, tags: true, review: true } as const;
 
@@ -32,7 +33,7 @@ function tagConnect(tags?: string[]) {
 
 export async function createAction(input: ActionInputT) {
   const asset = await resolveAsset(input);
-  return prisma.investmentAction.create({
+  const row = await prisma.investmentAction.create({
     data: {
       assetId: asset.id,
       market: input.market,
@@ -54,6 +55,16 @@ export async function createAction(input: ActionInputT) {
     },
     include,
   });
+  const text = [
+    input.reason,
+    input.marketContext,
+    input.notes,
+    input.expectedOutcome,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  if (text) await syncEmbedding("ACTION", row.id, text).catch(() => {});
+  return row;
 }
 
 export function getAction(id: string) {

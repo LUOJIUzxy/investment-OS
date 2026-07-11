@@ -2,6 +2,7 @@ import { prisma } from "./prisma";
 import type { InsightInputT } from "@/lib/types";
 import { deleteLinksFor } from "./knowledgeLinks";
 import { carryForwardEdges } from "./versioning";
+import { syncEmbedding } from "./embeddingSync";
 
 const include = { tags: true } as const;
 
@@ -18,6 +19,9 @@ export async function createInsight(input: InsightInputT) {
     },
     include,
   });
+  await syncEmbedding("INSIGHT", row.id, `${row.title}\n${row.content}`).catch(
+    () => {},
+  );
   return row;
 }
 
@@ -69,6 +73,9 @@ export async function reviseInsight(prevId: string, input: InsightInputT) {
     include,
   });
   await carryForwardEdges("INSIGHT", prevId, row.id);
+  await syncEmbedding("INSIGHT", row.id, `${row.title}\n${row.content}`).catch(
+    () => {},
+  );
   return row;
 }
 

@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import type { SkillDraftT } from "@/lib/types";
 import { filterCurrent, carryForwardEdges } from "./versioning";
+import { syncEmbedding } from "./embeddingSync";
 
 type SkillData = SkillDraftT & { evolutionNotes?: string };
 
@@ -11,11 +12,16 @@ function toData(d: SkillData) {
   return { ...d };
 }
 
-export function createSkill(d: SkillData) {
-  return prisma.investmentSkill.create({
+export async function createSkill(d: SkillData) {
+  const row = await prisma.investmentSkill.create({
     data: toData(d),
     include: { tags: true },
   });
+  const text = [d.name, d.scenario, d.executionRule, d.triggerConditions]
+    .filter(Boolean)
+    .join("\n");
+  await syncEmbedding("SKILL", row.id, text).catch(() => {});
+  return row;
 }
 
 export function getSkill(id: string) {
@@ -64,6 +70,10 @@ export async function reviseSkill(prevId: string, d: SkillData) {
   // RELATED_TO ACTION) onto the new version. Consistent with reviseInsight /
   // revisePrinciple.
   await carryForwardEdges("SKILL", prevId, newSkill.id);
+  const text = [d.name, d.scenario, d.executionRule, d.triggerConditions]
+    .filter(Boolean)
+    .join("\n");
+  await syncEmbedding("SKILL", newSkill.id, text).catch(() => {});
 
   return newSkill;
 }
