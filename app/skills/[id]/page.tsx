@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Card } from "@/app/components/Card";
 import { TextArea } from "@/app/components/Field";
 import KnowledgeNeighborhood from "@/app/components/KnowledgeNeighborhood";
+import SuggestedLinksPanel from "@/app/components/SuggestedLinksPanel";
 import {
   SkillFields,
   SkillFormState,
@@ -287,6 +288,7 @@ export default function SkillDetailPage() {
       </Card>
 
       <KnowledgeNeighborhood type="SKILL" id={id} />
+      {skill && <SuggestedLinksPanel nodeType="SKILL" nodeId={id} />}
 
       {/* Evolve this skill */}
       <Card title="Evolve this skill">
