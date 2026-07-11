@@ -6,6 +6,11 @@
 import { prisma } from "@/lib/storage/prisma";
 import { expandKnowledgeGraph } from "@/lib/knowledgeGraph";
 import { filterCurrent } from "@/lib/storage/versioning";
+import { getEmbeddingProvider } from "@/lib/ai/embeddings";
+import {
+  getAllEmbeddings,
+  cosineSimilarity,
+} from "@/lib/storage/nodeEmbeddings";
 
 export interface RelevantMemoryContext {
   principles: { id: string; title: string; content: string }[];
@@ -127,7 +132,7 @@ export async function graphAugmentedKnowledge(input: {
   for (const r of patterns)
     rowOf.set(`MISTAKE_PATTERN:${r.id}`, { row: r, type: "MISTAKE_PATTERN" });
 
-  // 1) SEED: top keyword hits per type (excluding deprecated).
+  // 1) SEED: keyword candidates
   const seedInsights = rank(
     insights.filter((r) => !isDeprecated(r)),
     tokens,
@@ -153,12 +158,42 @@ export async function graphAugmentedKnowledge(input: {
     limit,
   );
 
-  const seedRefs = [
+  const keywordRefs = [
     ...seedInsights.map((r) => ({ type: "INSIGHT", id: r.id })),
     ...seedPrinciples.map((r) => ({ type: "PRINCIPLE", id: r.id })),
     ...seedSkills.map((r) => ({ type: "SKILL", id: r.id })),
     ...seedPatterns.map((r) => ({ type: "MISTAKE_PATTERN", id: r.id })),
   ];
+
+  // 1b) VECTOR SEED: topK by cosine similarity, unioned with keyword seeds.
+  const vectorSims = new Map<string, number>(); // "TYPE:id" → similarity [0,1]
+  const provider = getEmbeddingProvider();
+  const queryVec = await provider
+    .embed(input.latestUserMessage)
+    .catch(() => null);
+  if (queryVec) {
+    const allEmbs = await getAllEmbeddings([
+      "INSIGHT",
+      "PRINCIPLE",
+      "SKILL",
+      "MISTAKE_PATTERN",
+    ]);
+    allEmbs
+      .map((e) => ({ ...e, sim: cosineSimilarity(queryVec, e.vector) }))
+      .sort((a, b) => b.sim - a.sim)
+      .slice(0, limit * 4) // generous topK for BFS expansion
+      .forEach((e) => vectorSims.set(`${e.nodeType}:${e.nodeId}`, e.sim));
+  }
+
+  const keywordKeys = new Set(keywordRefs.map((r) => `${r.type}:${r.id}`));
+  const vectorOnlyRefs = [...vectorSims.keys()]
+    .filter((k) => !keywordKeys.has(k))
+    .map((k) => {
+      const colon = k.indexOf(":");
+      return { type: k.slice(0, colon), id: k.slice(colon + 1) };
+    });
+
+  const seedRefs = [...keywordRefs, ...vectorOnlyRefs];
   // 2) EXPAND via BFS.
   const reached = await expandKnowledgeGraph(seedRefs, { maxDepth });
 
@@ -201,6 +236,10 @@ export async function graphAugmentedKnowledge(input: {
       if (a.c.hops !== b.c.hops) return a.c.hops - b.c.hops; // closer first
       if (a.c.edgeWeight !== b.c.edgeWeight)
         return b.c.edgeWeight - a.c.edgeWeight; // stronger edge
+      // vector similarity (higher = better) — from hybrid SEED
+      const va = vectorSims.get(`${type}:${a.c.id}`) ?? 0;
+      const vb = vectorSims.get(`${type}:${b.c.id}`) ?? 0;
+      if (va !== vb) return vb - va;
       const ca = a.entry!.row.confidenceScore ?? -1;
       const cb = b.entry!.row.confidenceScore ?? -1;
       if (ca !== cb) return cb - ca; // higher confidence
