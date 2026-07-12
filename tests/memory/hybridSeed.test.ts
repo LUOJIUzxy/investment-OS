@@ -12,7 +12,7 @@ import { createInsight } from "@/lib/storage/insights";
 import { createPrinciple } from "@/lib/storage/principles";
 
 // Mock the embedding provider to return controlled vectors.
-vi.mock("@/lib/ai/embeddings/index", () => ({
+vi.mock("@/lib/ai/embeddings", () => ({
   getEmbeddingProvider: vi.fn().mockReturnValue({
     model: "mock",
     dims: 3,
@@ -40,7 +40,7 @@ afterAll(() => prisma.$disconnect());
 
 describe("hybrid SEED in graphAugmentedKnowledge", () => {
   it("falls back to keyword-only when embedding provider returns null", async () => {
-    const { getEmbeddingProvider } = await import("@/lib/ai/embeddings/index");
+    const { getEmbeddingProvider } = await import("@/lib/ai/embeddings");
     (
       getEmbeddingProvider as ReturnType<typeof vi.fn>
     )().embed.mockResolvedValue(null);
@@ -62,7 +62,7 @@ describe("hybrid SEED in graphAugmentedKnowledge", () => {
   });
 
   it("includes a vector-similar principle that has NO keyword overlap with the query", async () => {
-    const { getEmbeddingProvider } = await import("@/lib/ai/embeddings/index");
+    const { getEmbeddingProvider } = await import("@/lib/ai/embeddings");
     const { getAllEmbeddings } = await import("@/lib/storage/nodeEmbeddings");
 
     // Query vector: [1, 0, 0]
@@ -107,7 +107,7 @@ describe("hybrid SEED in graphAugmentedKnowledge", () => {
   });
 
   it("excludes a deprecated node even when it is vector-similar", async () => {
-    const { getEmbeddingProvider } = await import("@/lib/ai/embeddings/index");
+    const { getEmbeddingProvider } = await import("@/lib/ai/embeddings");
     const { getAllEmbeddings } = await import("@/lib/storage/nodeEmbeddings");
     (
       getEmbeddingProvider as ReturnType<typeof vi.fn>

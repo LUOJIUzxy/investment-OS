@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { prisma } from "@/lib/storage/prisma";
 
 // Mock the embedding provider so tests don't need transformers.js
-vi.mock("@/lib/ai/embeddings/index", () => ({
+vi.mock("@/lib/ai/embeddings", () => ({
   getEmbeddingProvider: vi.fn().mockReturnValue({
     model: "mock-model",
     dims: 3,
@@ -30,7 +30,7 @@ describe("syncEmbedding", () => {
 
   it("skips re-embedding when contentHash matches", async () => {
     const { syncEmbedding } = await import("@/lib/storage/embeddingSync");
-    const { getEmbeddingProvider } = await import("@/lib/ai/embeddings/index");
+    const { getEmbeddingProvider } = await import("@/lib/ai/embeddings");
     const mockEmbed = (getEmbeddingProvider as ReturnType<typeof vi.fn>)()
       .embed;
 
@@ -42,7 +42,7 @@ describe("syncEmbedding", () => {
 
   it("re-embeds when content changes (different hash)", async () => {
     const { syncEmbedding } = await import("@/lib/storage/embeddingSync");
-    const { getEmbeddingProvider } = await import("@/lib/ai/embeddings/index");
+    const { getEmbeddingProvider } = await import("@/lib/ai/embeddings");
     const mockEmbed = (getEmbeddingProvider as ReturnType<typeof vi.fn>)()
       .embed;
 
@@ -52,7 +52,7 @@ describe("syncEmbedding", () => {
   });
 
   it("does NOT throw when embed returns null (best-effort)", async () => {
-    const { getEmbeddingProvider } = await import("@/lib/ai/embeddings/index");
+    const { getEmbeddingProvider } = await import("@/lib/ai/embeddings");
     (getEmbeddingProvider as ReturnType<typeof vi.fn>).mockReturnValueOnce({
       model: "null-model",
       dims: 0,

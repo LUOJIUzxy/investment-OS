@@ -28,6 +28,9 @@ export default function SuggestedLinksPanel({
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setSuggestions([]);
+    setCreated(new Set());
+    setError("");
     setLoading(true);
     fetch(
       `/api/link-suggestions?type=${encodeURIComponent(nodeType)}&id=${encodeURIComponent(nodeId)}`,
@@ -37,7 +40,10 @@ export default function SuggestedLinksPanel({
         setSuggestions(Array.isArray(data) ? data : []);
         setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch(() => {
+        setSuggestions([]);
+        setLoading(false);
+      });
   }, [nodeType, nodeId]);
 
   async function createLink(s: Suggestion) {

@@ -9,7 +9,6 @@
  *   - If no NodeEmbedding exists or the hash is stale → embed and upsert
  * Also deletes NodeEmbedding rows for non-current (superseded) nodes.
  */
-import { PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { TransformersEmbeddingProvider } from "../lib/ai/embeddings/transformers";
 import {
@@ -17,8 +16,7 @@ import {
   getEmbedding,
   deleteEmbedding,
 } from "../lib/storage/nodeEmbeddings";
-
-const prisma = new PrismaClient();
+import { prisma } from "../lib/storage/prisma";
 
 function hash(text: string): string {
   return createHash("sha256").update(text).digest("hex").slice(0, 16);

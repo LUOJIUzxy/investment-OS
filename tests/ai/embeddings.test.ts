@@ -12,7 +12,7 @@ vi.mock("@huggingface/transformers", () => ({
 
 afterEach(() => {
   vi.resetModules();
-  delete process.env.EMBEDDING_PROVIDER;
+  process.env.EMBEDDING_PROVIDER = "none"; // restore global test default (vitest.config.ts)
 });
 
 describe("NullEmbeddingProvider", () => {
@@ -61,6 +61,7 @@ describe("TransformersEmbeddingProvider", () => {
   });
 
   it("getEmbeddingProvider returns TransformersEmbeddingProvider by default", async () => {
+    delete process.env.EMBEDDING_PROVIDER; // test: no env var → default (Transformers)
     const { getEmbeddingProvider } = await import("@/lib/ai/embeddings/index");
     const p = getEmbeddingProvider();
     expect(p.model).toBe("Xenova/all-MiniLM-L6-v2");

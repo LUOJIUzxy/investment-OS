@@ -166,7 +166,7 @@ export async function graphAugmentedKnowledge(input: {
   ];
 
   // 1b) VECTOR SEED: topK by cosine similarity, unioned with keyword seeds.
-  const vectorSims = new Map<string, number>(); // "TYPE:id" → similarity [0,1]
+  const vectorSims = new Map<string, number>(); // "TYPE:id" → cosine similarity [-1,1]
   const provider = getEmbeddingProvider();
   const queryVec = await provider
     .embed(input.latestUserMessage)
