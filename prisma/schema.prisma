@@ -243,6 +243,15 @@ model KnowledgeLink {
   @@index([targetType, targetId])
 }
 
+// --- AI Configuration (singleton) ---
+model AiConfig {
+  id              String   @id @default("singleton")
+  anthropicApiKey String?
+  openaiApiKey    String?
+  selectedModel   String   @default("claude-opus-4-8")
+  updatedAt       DateTime @updatedAt
+}
+
 // --- V1.2 Phase 7: NodeEmbedding (vector store for hybrid retrieval) ---
 model NodeEmbedding {
   id          String   @id @default(cuid())

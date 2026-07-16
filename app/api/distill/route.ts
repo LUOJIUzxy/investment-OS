@@ -57,7 +57,8 @@ export async function POST(req: Request) {
       limit: 5,
     });
 
-    const result = await getProvider().distillConversation(conversation, {
+    const provider = await getProvider();
+    const result = await provider.distillConversation(conversation, {
       relatedInsights: g.insights.map((i) => ({
         id: i.id,
         title: i.title,

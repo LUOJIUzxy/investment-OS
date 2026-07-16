@@ -192,7 +192,7 @@ export async function recomputePatterns(opts?: {
         }));
 
       if (losingCases.length > 0) {
-        const provider = getProvider();
+        const provider = await getProvider();
         const suggestions = await provider.suggestPatterns(losingCases);
 
         // Dedup by key; prefix with "ai_"; skip seeded keys

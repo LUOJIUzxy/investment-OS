@@ -7,7 +7,8 @@ export async function POST(req: Request) {
   if (!body.ok) {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 });
   }
-  const result = await getProvider().completeRecord(
+  const provider = await getProvider();
+  const result = await provider.completeRecord(
     body.data as Partial<ActionInputT>,
   );
   return Response.json(result);

@@ -22,6 +22,7 @@ export async function POST(req: Request) {
         Object.entries(rawReview).map(([k, v]) => [k, v ?? undefined]),
       ) as import("@/lib/types").ReviewInputT)
     : null;
-  const draft = await getProvider().extractSkill(action, review);
+  const provider = await getProvider();
+  const draft = await provider.extractSkill(action, review);
   return Response.json(draft);
 }

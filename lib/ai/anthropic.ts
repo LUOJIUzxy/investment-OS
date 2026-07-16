@@ -32,39 +32,6 @@ import {
 import { FallbackProvider } from "./fallback";
 import { z } from "zod";
 
-// Lazy singleton client
-let _client: Anthropic | null = null;
-function getClient(): Anthropic {
-  if (!_client) {
-    _client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  }
-  return _client;
-}
-
-const MODEL = "claude-opus-4-8";
-
-/**
- * Call the API and get the text content of the first message block.
- */
-async function callClaude(
-  userPrompt: string,
-  maxTokens = 4096,
-): Promise<string> {
-  const client = getClient();
-  const response = await client.messages.create({
-    model: MODEL,
-    max_tokens: maxTokens,
-    system: SYSTEM_TONE,
-    messages: [{ role: "user", content: userPrompt }],
-  });
-
-  const block = response.content.find((b) => b.type === "text");
-  if (!block || block.type !== "text") {
-    throw new Error("No text block in response");
-  }
-  return block.text;
-}
-
 /**
  * Parse JSON from a Claude response. Robust to surrounding prose / fences:
  *  1. direct parse
@@ -101,12 +68,37 @@ function parseJson(text: string): unknown {
   throw new Error("No parseable JSON found in response");
 }
 
-/**
- * AnthropicProvider — calls claude-opus-4-8 and validates responses with Zod.
- * On any error or validation failure, delegates to FallbackProvider.
- */
 export class AnthropicProvider implements AIProvider {
+  private readonly model: string;
+  private readonly apiKey: string;
+  private _client: Anthropic | null = null;
   private fallback = new FallbackProvider();
+
+  constructor(model = "claude-opus-4-8", apiKey?: string) {
+    this.model = model;
+    this.apiKey = apiKey ?? process.env.ANTHROPIC_API_KEY ?? "";
+  }
+
+  private getClient(): Anthropic {
+    if (!this._client) this._client = new Anthropic({ apiKey: this.apiKey });
+    return this._client;
+  }
+
+  private async callClaude(
+    userPrompt: string,
+    maxTokens = 4096,
+  ): Promise<string> {
+    const response = await this.getClient().messages.create({
+      model: this.model,
+      max_tokens: maxTokens,
+      system: SYSTEM_TONE,
+      messages: [{ role: "user", content: userPrompt }],
+    });
+    const block = response.content.find((b) => b.type === "text");
+    if (!block || block.type !== "text")
+      throw new Error("No text block in response");
+    return block.text;
+  }
 
   async completeRecord(
     input: Partial<ActionInputT>,
@@ -116,7 +108,7 @@ export class AnthropicProvider implements AIProvider {
       summary: z.string(),
     });
     try {
-      const text = await callClaude(buildRecordPrompt(input));
+      const text = await this.callClaude(buildRecordPrompt(input));
       const parsed = parseJson(text);
       return Schema.parse(parsed);
     } catch {
@@ -138,7 +130,7 @@ export class AnthropicProvider implements AIProvider {
       suggestedLesson: z.string(),
     });
     try {
-      const text = await callClaude(
+      const text = await this.callClaude(
         buildReviewPrompt(action as Partial<ActionInputT>, review),
       );
       const parsed = parseJson(text);
@@ -154,7 +146,7 @@ export class AnthropicProvider implements AIProvider {
   ): Promise<SkillDraftT & { evolutionNotes?: string }> {
     const Schema = SkillDraft.extend({ evolutionNotes: z.string().optional() });
     try {
-      const text = await callClaude(
+      const text = await this.callClaude(
         buildExtractSkillPrompt(action as Partial<ActionInputT>, review),
       );
       const parsed = parseJson(text);
@@ -169,7 +161,9 @@ export class AnthropicProvider implements AIProvider {
     context: DecisionContext,
   ): Promise<DecisionReport> {
     try {
-      const text = await callClaude(buildDecisionCheckPrompt(input, context));
+      const text = await this.callClaude(
+        buildDecisionCheckPrompt(input, context),
+      );
       const parsed = parseJson(text);
       const report = ReportSchema.parse(parsed) as DecisionReport;
       // Overwrite id arrays with deterministic values from our own search results
@@ -201,7 +195,7 @@ export class AnthropicProvider implements AIProvider {
     }[]
   > {
     try {
-      const text = await callClaude(buildPatternsPrompt(cases));
+      const text = await this.callClaude(buildPatternsPrompt(cases));
       // parseJson handles objects; for arrays try direct parse paths
       const raw = (() => {
         try {
@@ -225,7 +219,7 @@ export class AnthropicProvider implements AIProvider {
     entry: JournalForAI,
   ): Promise<{ themes: string[]; linkedSkillSuggestions: string[] }> {
     try {
-      const text = await callClaude(buildJournalPrompt(entry));
+      const text = await this.callClaude(buildJournalPrompt(entry));
       const parsed = parseJson(text);
       return JournalSummarySchema.parse(parsed);
     } catch {
@@ -238,7 +232,7 @@ export class AnthropicProvider implements AIProvider {
     existingContext: DistillContext,
   ): Promise<KnowledgeDistillationResult> {
     try {
-      const text = await callClaude(
+      const text = await this.callClaude(
         buildDistillPrompt(conversation, existingContext),
       );
       const parsed = parseJson(text);

@@ -36,7 +36,8 @@ export async function POST(req: Request) {
     findSimilarSkills(seed),
     findPastFailures(seed),
   ]);
-  const report = await getProvider().decisionCheck(input, {
+  const provider = await getProvider();
+  const report = await provider.decisionCheck(input, {
     similarActions,
     relevantSkills,
     pastFailures,

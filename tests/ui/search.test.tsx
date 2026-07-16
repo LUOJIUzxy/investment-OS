@@ -177,16 +177,29 @@ describe("SettingsPage", () => {
   });
 
   it("prefills form from GET /api/profile on mount", async () => {
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        id: "user-1",
-        displayName: "Alice",
-        methodologyNotes: "Buy low sell high",
-        riskTolerance: "Moderate",
-        updatedAt: "2024-01-01T00:00:00Z",
-      }),
-    });
+    const mockFetch = vi
+      .fn()
+      // GET /api/profile
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          id: "user-1",
+          displayName: "Alice",
+          methodologyNotes: "Buy low sell high",
+          riskTolerance: "Moderate",
+          updatedAt: "2024-01-01T00:00:00Z",
+        }),
+      })
+      // GET /api/ai-config
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          selectedModel: "claude-opus-4-8",
+          anthropicApiKey: null,
+          openaiApiKey: null,
+          models: [],
+        }),
+      });
     vi.stubGlobal("fetch", mockFetch);
 
     const { default: SettingsPage } = await import("@/app/settings/page");
@@ -205,7 +218,7 @@ describe("SettingsPage", () => {
   it("saves profile via PATCH /api/profile and shows Saved confirmation", async () => {
     const mockFetch = vi
       .fn()
-      // GET profile
+      // GET /api/profile
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
@@ -216,7 +229,17 @@ describe("SettingsPage", () => {
           updatedAt: "2024-01-01T00:00:00Z",
         }),
       })
-      // PATCH profile
+      // GET /api/ai-config
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          selectedModel: "claude-opus-4-8",
+          anthropicApiKey: null,
+          openaiApiKey: null,
+          models: [],
+        }),
+      })
+      // PATCH /api/profile
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
@@ -243,7 +266,7 @@ describe("SettingsPage", () => {
     await userEvent.clear(nameInput);
     await userEvent.type(nameInput, "Alice Updated");
 
-    const saveBtn = screen.getByRole("button", { name: /save/i });
+    const saveBtn = screen.getAllByRole("button", { name: /save/i })[0];
     await userEvent.click(saveBtn);
 
     await waitFor(() => {

@@ -30,7 +30,8 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
-  const result = await getProvider().reviewAction(
+  const provider = await getProvider();
+  const result = await provider.reviewAction(
     action as ActionForAI,
     review as ReviewInputT,
   );

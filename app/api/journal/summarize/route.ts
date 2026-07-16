@@ -26,7 +26,8 @@ export async function POST(req: Request) {
   }
   // title is optional in the request (summarizing a draft), but the provider
   // expects a string — fall back to "" (the fallback handles an empty title).
-  const result = await getProvider().summarizeJournal({
+  const provider = await getProvider();
+  const result = await provider.summarizeJournal({
     ...parsed.data,
     title: parsed.data.title ?? "",
   });
