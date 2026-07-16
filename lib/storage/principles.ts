@@ -1,11 +1,18 @@
 import { prisma } from "./prisma";
 import type { PrincipleInputT } from "@/lib/types";
 import { carryForwardEdges } from "./versioning";
+import { syncEmbedding } from "./embeddingSync";
+import { deleteEmbedding } from "./nodeEmbeddings";
 
 export async function createPrinciple(input: PrincipleInputT) {
   const row = await prisma.investmentPrinciple.create({
     data: { ...input },
   });
+  await syncEmbedding(
+    "PRINCIPLE",
+    row.id,
+    `${row.title}\n${row.content}`,
+  ).catch(() => {});
   return row;
 }
 
@@ -47,6 +54,12 @@ export async function revisePrinciple(prevId: string, input: PrincipleInputT) {
     },
   });
   await carryForwardEdges("PRINCIPLE", prevId, row.id);
+  await syncEmbedding(
+    "PRINCIPLE",
+    row.id,
+    `${row.title}\n${row.content}`,
+  ).catch(() => {});
+  await deleteEmbedding("PRINCIPLE", prevId).catch(() => {});
   return row;
 }
 
@@ -60,7 +73,11 @@ export async function updatePrincipleMeta(
     deprecatedReason?: string;
   },
 ) {
-  return prisma.investmentPrinciple.update({ where: { id }, data });
+  const row = await prisma.investmentPrinciple.update({ where: { id }, data });
+  if (data.deprecatedAt || data.status === "DEPRECATED") {
+    await deleteEmbedding("PRINCIPLE", id).catch(() => {});
+  }
+  return row;
 }
 
 /** AD-23: immediate successors of a principle (those whose previousVersionId === id). */

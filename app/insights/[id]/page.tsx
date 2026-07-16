@@ -8,6 +8,7 @@ import { Card } from "@/app/components/Card";
 import { TextArea, SelectField, TextField } from "@/app/components/Field";
 import { INSIGHT_STATUSES } from "@/lib/types";
 import KnowledgeNeighborhood from "@/app/components/KnowledgeNeighborhood";
+import SuggestedLinksPanel from "@/app/components/SuggestedLinksPanel";
 
 interface Insight {
   id: string;
@@ -268,6 +269,7 @@ export default function InsightDetailPage() {
         )}
 
         <KnowledgeNeighborhood type="INSIGHT" id={id} />
+        {insight && <SuggestedLinksPanel nodeType="INSIGHT" nodeId={id} />}
 
         {error && (
           <p role="alert" style={{ color: "var(--red)", fontSize: "0.85rem" }}>

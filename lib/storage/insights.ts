@@ -2,6 +2,8 @@ import { prisma } from "./prisma";
 import type { InsightInputT } from "@/lib/types";
 import { deleteLinksFor } from "./knowledgeLinks";
 import { carryForwardEdges } from "./versioning";
+import { syncEmbedding } from "./embeddingSync";
+import { deleteEmbedding } from "./nodeEmbeddings";
 
 const include = { tags: true } as const;
 
@@ -18,6 +20,9 @@ export async function createInsight(input: InsightInputT) {
     },
     include,
   });
+  await syncEmbedding("INSIGHT", row.id, `${row.title}\n${row.content}`).catch(
+    () => {},
+  );
   return row;
 }
 
@@ -69,6 +74,10 @@ export async function reviseInsight(prevId: string, input: InsightInputT) {
     include,
   });
   await carryForwardEdges("INSIGHT", prevId, row.id);
+  await syncEmbedding("INSIGHT", row.id, `${row.title}\n${row.content}`).catch(
+    () => {},
+  );
+  await deleteEmbedding("INSIGHT", prevId).catch(() => {});
   return row;
 }
 
@@ -82,7 +91,15 @@ export async function updateInsightMeta(
     deprecatedReason?: string;
   },
 ) {
-  return prisma.investmentInsight.update({ where: { id }, data, include });
+  const row = await prisma.investmentInsight.update({
+    where: { id },
+    data,
+    include,
+  });
+  if (data.deprecatedAt || data.status === "DEPRECATED") {
+    await deleteEmbedding("INSIGHT", id).catch(() => {});
+  }
+  return row;
 }
 
 export async function deleteInsight(id: string) {

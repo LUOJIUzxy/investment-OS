@@ -10,10 +10,12 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:push": "prisma db push",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx prisma/seed.ts",
+    "db:embed": "tsx scripts/embed-backfill.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.40.0",
+    "@huggingface/transformers": "^4.2.0",
     "@prisma/client": "^6.3.0",
     "jszip": "^3.10.1",
     "next": "^15.1.0",

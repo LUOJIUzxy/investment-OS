@@ -7,6 +7,7 @@ import { getJSON, postJSON } from "@/lib/client";
 import { Card } from "@/app/components/Card";
 import { TextArea } from "@/app/components/Field";
 import KnowledgeNeighborhood from "@/app/components/KnowledgeNeighborhood";
+import SuggestedLinksPanel from "@/app/components/SuggestedLinksPanel";
 
 interface Principle {
   id: string;
@@ -224,6 +225,7 @@ export default function PrincipleDetailPage() {
       )}
 
       <KnowledgeNeighborhood type="PRINCIPLE" id={id} />
+      {principle && <SuggestedLinksPanel nodeType="PRINCIPLE" nodeId={id} />}
     </main>
   );
 }
