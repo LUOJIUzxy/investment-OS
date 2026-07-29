@@ -114,4 +114,49 @@ describe("knowledgeLinks storage", () => {
     expect(n).toBe(1);
     expect(await prisma.knowledgeLink.count()).toBe(0);
   });
+
+  it("INSIGHT SUPPORTS SKILL is a legal edge", async () => {
+    const link = await createLink({
+      sourceType: "INSIGHT",
+      sourceId: "i1",
+      targetType: "SKILL",
+      targetId: "s1",
+      relationType: "SUPPORTS",
+    });
+    expect(link.id).toBeTruthy();
+  });
+
+  it("INSIGHT PRODUCED ACTION is a legal edge", async () => {
+    const link = await createLink({
+      sourceType: "INSIGHT",
+      sourceId: "i1",
+      targetType: "ACTION",
+      targetId: "a1",
+      relationType: "PRODUCED",
+    });
+    expect(link.id).toBeTruthy();
+  });
+
+  it("REVIEW DERIVED_FROM ACTION is a legal edge", async () => {
+    const link = await createLink({
+      sourceType: "REVIEW",
+      sourceId: "r1",
+      targetType: "ACTION",
+      targetId: "a1",
+      relationType: "DERIVED_FROM",
+    });
+    expect(link.id).toBeTruthy();
+  });
+
+  it("INSIGHT DERIVED_FROM REVIEW is still illegal", async () => {
+    await expect(
+      createLink({
+        sourceType: "INSIGHT",
+        sourceId: "i1",
+        targetType: "REVIEW",
+        targetId: "r1",
+        relationType: "DERIVED_FROM",
+      }),
+    ).rejects.toThrow(/not a legal/i);
+  });
 });

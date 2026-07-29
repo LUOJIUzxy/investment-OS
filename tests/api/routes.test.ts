@@ -62,6 +62,7 @@ const baseAction = {
 };
 
 beforeEach(async () => {
+  await prisma.knowledgeLink.deleteMany();
   await prisma.investmentReview.deleteMany();
   await prisma.decisionCheck.deleteMany();
   await prisma.investmentAction.deleteMany();
@@ -103,6 +104,37 @@ describe("POST /api/actions", () => {
     });
     const res = await actionsPOST(req);
     expect(res.status).toBe(400);
+  });
+
+  it("creates INSIGHT PRODUCED ACTION link when insightId provided", async () => {
+    const res = await actionsPOST(
+      makeRequest("/api/actions", "POST", {
+        ...baseAction,
+        insightId: "insight-abc",
+      }),
+    );
+    expect(res.status).toBe(200);
+    const action = await res.json();
+
+    const links = await prisma.knowledgeLink.findMany({
+      where: {
+        sourceType: "INSIGHT",
+        sourceId: "insight-abc",
+        targetType: "ACTION",
+        targetId: action.id,
+        relationType: "PRODUCED",
+      },
+    });
+    expect(links).toHaveLength(1);
+  });
+
+  it("does NOT create a link when insightId is absent", async () => {
+    const res = await actionsPOST(
+      makeRequest("/api/actions", "POST", baseAction),
+    );
+    expect(res.status).toBe(200);
+    const linkCount = await prisma.knowledgeLink.count();
+    expect(linkCount).toBe(0);
   });
 });
 
@@ -317,6 +349,52 @@ describe("POST /api/reviews", () => {
     const req = makeRequest("/api/reviews", "POST", { score: 7 });
     const res = await reviewsPOST(req);
     expect(res.status).toBe(400);
+  });
+
+  it("creates a REVIEW DERIVED_FROM ACTION KnowledgeLink", async () => {
+    const actionRes = await actionsPOST(
+      makeRequest("/api/actions", "POST", baseAction),
+    );
+    const action = await actionRes.json();
+
+    const reviewRes = await reviewsPOST(
+      makeRequest("/api/reviews", "POST", {
+        actionId: action.id,
+        score: 7,
+        thesisCorrect: true,
+        lesson: "disciplined entry",
+      }),
+    );
+    expect(reviewRes.status).toBe(200);
+    const review = await reviewRes.json();
+
+    const links = await prisma.knowledgeLink.findMany({
+      where: {
+        sourceType: "REVIEW",
+        sourceId: review.id,
+        targetType: "ACTION",
+        targetId: action.id,
+        relationType: "DERIVED_FROM",
+      },
+    });
+    expect(links).toHaveLength(1);
+  });
+
+  it("still returns 200 when the review link is a duplicate (idempotent)", async () => {
+    const actionRes = await actionsPOST(
+      makeRequest("/api/actions", "POST", baseAction),
+    );
+    const action = await actionRes.json();
+    const body = {
+      actionId: action.id,
+      score: 7,
+      thesisCorrect: true,
+      lesson: "first",
+    };
+
+    await reviewsPOST(makeRequest("/api/reviews", "POST", body));
+    const res2 = await reviewsPOST(makeRequest("/api/reviews", "POST", body));
+    expect(res2.status).toBe(200);
   });
 });
 
