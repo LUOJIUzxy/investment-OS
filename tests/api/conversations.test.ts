@@ -121,9 +121,11 @@ describe("conversations API", () => {
     // The chat uses the discuss coach prompt (which encodes the
     // never-buy/sell / never-price-prediction constraints).
     const callArgs = mockCreate.mock.calls[0][0];
-    expect(callArgs.system).toMatch(/reflective coach/i);
-    expect(callArgs.system).toMatch(/never give direct buy or sell/i);
-    expect(callArgs.system).not.toMatch(/strict JSON/i);
+    // system is a single text block (it carries the prompt-cache breakpoint)
+    const systemText = callArgs.system[0].text;
+    expect(systemText).toMatch(/reflective coach/i);
+    expect(systemText).toMatch(/never give direct buy or sell/i);
+    expect(systemText).not.toMatch(/strict JSON/i);
   });
 
   it("returns 502 chat_failed (not 500) when the model errors, keeping the user message", async () => {

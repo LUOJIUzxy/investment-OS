@@ -25,23 +25,32 @@ HOW YOU RESPOND (coach-style core questioning):
 - Make the question specific, concrete, and tied to the user's own words.
 - Favor the question that best advances the user's thinking toward a behavioral guardrail.
 
+MEMORY FROM THE USER'S KNOWLEDGE SYSTEM:
+- The latest user message may end with a <relevant_memory> block. The app adds it; the user did not type it. It lists items retrieved from this user's own knowledge system.
+- Reference those items ONLY when doing so directly improves the conversation — when they repeat a past mistake, contradict a principle, confirm an insight, or propose something that violates a skill. Do not overuse them.
+
 Respond in natural prose. Do not output JSON.`;
 
-function renderMemory(m: RelevantMemoryContext): string {
+/**
+ * The coach system prompt. Takes no arguments on purpose: it is the first
+ * thing in every chat request, so any per-turn content here would change the
+ * prompt prefix and defeat prompt caching for the whole conversation.
+ * Per-turn memory goes through renderDiscussMemory instead.
+ */
+export function buildDiscussSystemPrompt(): string {
+  return BASE;
+}
+
+/**
+ * The per-turn memory note, appended after the user's text in the latest turn
+ * (never stored, never replayed). Null when nothing was retrieved.
+ */
+export function renderDiscussMemory(m: RelevantMemoryContext): string | null {
   const lines: string[] = [];
   for (const p of m.principles) lines.push(`- Principle: ${p.title}`);
   for (const i of m.insights) lines.push(`- Insight: ${i.title}`);
   for (const s of m.skills) lines.push(`- Skill: ${s.name}`);
   for (const p of m.mistakePatterns) lines.push(`- Mistake pattern: ${p.name}`);
-  if (lines.length === 0) return "";
-  return `
-
-Relevant memory from this user's knowledge system (reference it ONLY when it directly improves the conversation — when they repeat a past mistake, contradict a principle, confirm an insight, or propose something that violates a skill; do not overuse it):
-${lines.join("\n")}`;
-}
-
-export function buildDiscussSystemPrompt(
-  memory: RelevantMemoryContext,
-): string {
-  return BASE + renderMemory(memory);
+  if (lines.length === 0) return null;
+  return `<relevant_memory>\n${lines.join("\n")}\n</relevant_memory>`;
 }
