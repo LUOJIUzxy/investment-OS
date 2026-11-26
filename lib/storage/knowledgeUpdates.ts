@@ -7,7 +7,10 @@ import {
 import { getSkill } from "./skills";
 import { updateSkillMeta } from "./skills";
 import { getMistakePattern, updateMistakePattern } from "./patterns";
-import { createLink } from "./knowledgeLinks";
+import { createLink, deleteLinksFor } from "./knowledgeLinks";
+import { prisma } from "./prisma";
+import { deleteEmbedding } from "./nodeEmbeddings";
+import { syncEmbedding } from "./embeddingSync";
 import { InsightInput, PrincipleInput } from "@/lib/types";
 import type {
   InsightInputT,
@@ -26,6 +29,60 @@ function relationFor(
   return "UPDATES"; // APPEND | REVISE
 }
 
+type Undo = () => Promise<void>;
+
+/**
+ * Compensating action for a content op (APPEND/REVISE → new version row).
+ * Call BEFORE revising: it records which versions already follow `prevId`, and
+ * the returned undo deletes any that appeared afterwards — the new row, the
+ * edges carried forward onto it and its embedding — then restores the prior
+ * version's embedding, which revise removed. Diffing against a "before" set
+ * also covers a failure inside revise itself (row created, edges half-copied),
+ * where the new id never reaches the caller.
+ */
+async function undoNewVersions(
+  type: "INSIGHT" | "PRINCIPLE",
+  prevId: string,
+  prevEmbeddingText: string,
+): Promise<Undo> {
+  const successors = async () => {
+    const where = { previousVersionId: prevId };
+    const rows =
+      type === "INSIGHT"
+        ? await prisma.investmentInsight.findMany({ where })
+        : await prisma.investmentPrinciple.findMany({ where });
+    return rows.map((r) => r.id);
+  };
+  const before = new Set(await successors());
+  return async () => {
+    for (const id of await successors()) {
+      if (before.has(id)) continue;
+      await deleteLinksFor(type, id);
+      await deleteEmbedding(type, id).catch(() => {});
+      if (type === "INSIGHT")
+        await prisma.investmentInsight.delete({ where: { id } });
+      else await prisma.investmentPrinciple.delete({ where: { id } });
+    }
+    await syncEmbedding(type, prevId, prevEmbeddingText).catch(() => {});
+  };
+}
+
+/** The in-place lifecycle fields an update*Meta call can change. */
+function lifecycleSnapshot(row: unknown) {
+  const r = row as {
+    status?: string;
+    confidenceScore: number | null;
+    deprecatedAt: Date | null;
+    deprecatedReason: string | null;
+  };
+  return {
+    ...(r.status !== undefined ? { status: r.status } : {}),
+    confidenceScore: r.confidenceScore,
+    deprecatedAt: r.deprecatedAt,
+    deprecatedReason: r.deprecatedReason,
+  };
+}
+
 /**
  * Apply an accepted update proposal, then record an additive provenance edge (AD-20).
  *
@@ -33,10 +90,18 @@ function relationFor(
  * they call revise* which creates a new version row. Lifecycle ops (CONFIRM/DEPRECATE)
  * call update*Meta (in-place).
  *
- * KNOWN LIMITATION — apply is NOT transactional: a rare DB failure between
- * the mutation and the additive provenance-edge write can leave the mutation
- * without its edge. This is acceptable for this phase (edges are additive
- * provenance per AD-20). A fully transactional apply is deferred.
+ * COMPENSATING UNDO — apply is two writes (the mutation, then its provenance
+ * edge) and is not a DB transaction. Each mutation registers an undo first; if
+ * anything after it throws, the undo runs before the error is returned, so a
+ * failed apply leaves the knowledge base as it was and can simply be retried.
+ * This removes rows and edges that the failed attempt itself created — it is
+ * not an edit to the semantic graph (AD-16d / AD-20 still hold for applied
+ * updates).
+ *
+ * KNOWN LIMITATION — the undo runs in this process. If the process is killed
+ * between the two writes, nothing compensates and the mutation is left without
+ * its provenance edge. Closing that gap needs a real DB transaction threaded
+ * through revise* / carryForwardEdges / createLink.
  */
 export async function applyKnowledgeUpdate(
   input: KnowledgeUpdateInputT,
@@ -53,6 +118,7 @@ export async function applyKnowledgeUpdate(
     };
   }
 
+  let undo: Undo | null = null;
   try {
     const now = new Date();
     // AD-20: for content ops, the provenance edge targets the NEW version id;
@@ -103,6 +169,11 @@ export async function applyKnowledgeUpdate(
               : {}),
             tags: insightTarget.tags.map((t) => t.name),
           });
+          undo = await undoNewVersions(
+            "INSIGHT",
+            targetId,
+            `${insightTarget.title}\n${insightTarget.content}`,
+          );
           const newInsight = await reviseInsight(targetId, parsedInsight);
           // AD-20: provenance edge targets the new version for content ops.
           provenanceTargetId = newInsight.id;
@@ -119,6 +190,19 @@ export async function applyKnowledgeUpdate(
             metaPatch.deprecatedReason = proposedChange;
           }
           if (Object.keys(metaPatch).length > 0) {
+            const before = lifecycleSnapshot(target);
+            undo = async () => {
+              await prisma.investmentInsight.update({
+                where: { id: targetId },
+                data: before,
+              });
+              // Deprecation dropped the embedding; put it back.
+              await syncEmbedding(
+                "INSIGHT",
+                targetId,
+                `${insightTarget.title}\n${insightTarget.content}`,
+              ).catch(() => {});
+            };
             await updateInsightMeta(targetId, metaPatch);
           }
         }
@@ -151,6 +235,11 @@ export async function applyKnowledgeUpdate(
               ? { confidenceReason: principleTarget.confidenceReason }
               : {}),
           });
+          undo = await undoNewVersions(
+            "PRINCIPLE",
+            targetId,
+            `${principleTarget.title}\n${principleTarget.content}`,
+          );
           const newPrinciple = await revisePrinciple(targetId, parsedPrinciple);
           // AD-20: provenance edge targets the new version for content ops.
           provenanceTargetId = newPrinciple.id;
@@ -167,6 +256,18 @@ export async function applyKnowledgeUpdate(
             metaPatch.deprecatedReason = proposedChange;
           }
           if (Object.keys(metaPatch).length > 0) {
+            const before = lifecycleSnapshot(target);
+            undo = async () => {
+              await prisma.investmentPrinciple.update({
+                where: { id: targetId },
+                data: before,
+              });
+              await syncEmbedding(
+                "PRINCIPLE",
+                targetId,
+                `${principleTarget.title}\n${principleTarget.content}`,
+              ).catch(() => {});
+            };
             await updatePrincipleMeta(targetId, metaPatch);
           }
         }
@@ -194,6 +295,21 @@ export async function applyKnowledgeUpdate(
       // edge below record the confirmation. Avoids a pointless no-op write and is
       // robust to Prisma versions that reject `update({ data: {} })`.
       if (Object.keys(data).length > 0) {
+        // Restores the fields only. A skill's embedding, dropped on
+        // deprecation, comes back with the next `db:embed` backfill.
+        const before = lifecycleSnapshot(target);
+        undo = async () => {
+          if (targetType === "SKILL")
+            await prisma.investmentSkill.update({
+              where: { id: targetId },
+              data: before,
+            });
+          else
+            await prisma.mistakePattern.update({
+              where: { id: targetId },
+              data: before,
+            });
+        };
         if (targetType === "SKILL") await updateSkillMeta(targetId, data);
         else await updateMistakePattern(targetId, data);
       }
@@ -215,6 +331,18 @@ export async function applyKnowledgeUpdate(
     return { ok: true };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    if (undo) {
+      try {
+        await undo();
+      } catch (undoErr) {
+        const detail =
+          undoErr instanceof Error ? undoErr.message : String(undoErr);
+        return {
+          ok: false,
+          error: `${message} (and the undo failed: ${detail} — the update may be partly applied)`,
+        };
+      }
+    }
     return { ok: false, error: message };
   }
 }

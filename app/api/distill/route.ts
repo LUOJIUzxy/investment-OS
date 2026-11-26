@@ -3,11 +3,14 @@ import { readJsonBody } from "@/lib/api/json";
 import { getProvider } from "@/lib/ai";
 import { DISTILL_MESSAGE_WINDOW } from "@/lib/ai/provider";
 import { graphAugmentedKnowledge } from "@/lib/memory";
+import { verifyEvidence } from "@/lib/ai/verifyProposal";
 
 /**
  * POST /api/distill  { conversationId }
  * Distills a conversation into reviewable candidates (AD-6: persists nothing).
  * Caps the transcript to DISTILL_MESSAGE_WINDOW (AD-10) and reports `truncated`.
+ * Each insight and update comes back with a `verification`: whether the quote
+ * the provider gave as evidence really appears in what the investor said.
  */
 export async function POST(req: Request) {
   const body = await readJsonBody(req);
@@ -84,7 +87,21 @@ export async function POST(req: Request) {
         name: p.name,
       })),
     });
-    return Response.json({ ...result, truncated });
+    // Checked against the whole stored conversation, not the model's window.
+    return Response.json({
+      ...result,
+      insights: result.insights.map((i) => ({
+        ...i,
+        verification: verifyEvidence(i.evidence, allMessages),
+      })),
+      updatesToExistingKnowledge: result.updatesToExistingKnowledge.map(
+        (u) => ({
+          ...u,
+          verification: verifyEvidence(u.evidence, allMessages),
+        }),
+      ),
+      truncated,
+    });
   } catch (err) {
     console.error("[distill] failed:", err);
     return Response.json({ error: "Distillation failed" }, { status: 500 });

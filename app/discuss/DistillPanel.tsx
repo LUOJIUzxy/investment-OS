@@ -6,10 +6,17 @@ import { postJSON } from "@/lib/client";
 import { Card } from "@/app/components/Card";
 import { MARKETS, STRATEGY_TYPES } from "@/lib/types";
 
+/** Whether the quote given as evidence was found in the conversation. */
+interface Verification {
+  verified: boolean;
+  note: string;
+}
 interface InsightDraft {
   title: string;
   content: string;
   confidence?: number;
+  evidence?: string;
+  verification?: Verification;
 }
 interface SkillCandidate {
   name: string;
@@ -60,6 +67,8 @@ interface UpdateSuggestion {
   reason: string;
   targetTitle?: string;
   confidenceScore?: number;
+  evidence?: string;
+  verification?: Verification;
 }
 interface DistillResult {
   conversationSummary: string;
@@ -312,6 +321,33 @@ export default function DistillPanel({
   );
 }
 
+/**
+ * The grounding line under a candidate: the investor quote it rests on when
+ * the server found that quote in the conversation, otherwise why it cannot be
+ * saved. A candidate with no verification at all counts as unverified.
+ */
+function VerificationNote({
+  evidence,
+  verification,
+}: {
+  evidence?: string;
+  verification?: Verification;
+}) {
+  if (verification?.verified) {
+    return (
+      <p style={{ fontSize: "0.75rem", color: "var(--muted)", margin: "4px 0" }}>
+        Supported by what you said: “{evidence}”
+      </p>
+    );
+  }
+  return (
+    <p style={{ fontSize: "0.75rem", color: "var(--yellow)", margin: "4px 0" }}>
+      Can’t be saved — not verified.{" "}
+      {verification?.note ?? "It was not checked against the conversation."}
+    </p>
+  );
+}
+
 function UpdateProposal({
   u,
   conversationId,
@@ -374,6 +410,7 @@ function UpdateProposal({
           padding: "0.3rem",
         }}
       />
+      <VerificationNote evidence={u.evidence} verification={u.verification} />
       {error && (
         <p role="alert" style={{ color: "var(--red)" }}>
           {error}
@@ -382,7 +419,7 @@ function UpdateProposal({
       <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
         <button
           type="button"
-          disabled={applying}
+          disabled={applying || !u.verification?.verified}
           onClick={async () => {
             setError("");
             setApplying(true);
@@ -395,6 +432,7 @@ function UpdateProposal({
                 reason: u.reason,
                 confidenceScore: u.confidenceScore,
                 conversationId,
+                evidence: u.evidence, // re-verified by the route before writing
               });
               onDone();
             } catch (e) {
@@ -446,6 +484,7 @@ function InsightCandidate({
         content,
         source: "CONVERSATION",
         conversationId, // route creates CONVERSATION→INSIGHT edge (AD-22)
+        evidence: draft.evidence, // re-verified by the route before saving
       });
       onAccepted();
     } catch (e) {
@@ -483,6 +522,10 @@ function InsightCandidate({
           padding: "0.35rem",
         }}
       />
+      <VerificationNote
+        evidence={draft.evidence}
+        verification={draft.verification}
+      />
       {error && (
         <p role="alert" style={{ color: "var(--red)", fontSize: "0.8rem" }}>
           {error}
@@ -491,13 +534,15 @@ function InsightCandidate({
       <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
         <button
           onClick={accept}
+          disabled={!draft.verification?.verified}
           style={{
             padding: "0.3rem 0.8rem",
             background: "var(--green)",
             color: "#fff",
             border: "none",
             borderRadius: 6,
-            cursor: "pointer",
+            cursor: draft.verification?.verified ? "pointer" : "not-allowed",
+            opacity: draft.verification?.verified ? 1 : 0.5,
           }}
         >
           Accept

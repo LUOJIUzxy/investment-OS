@@ -11,7 +11,8 @@
     "test:watch": "vitest",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
-    "db:embed": "tsx scripts/embed-backfill.ts"
+    "db:embed": "tsx scripts/embed-backfill.ts",
+    "db:backfill-graph-links": "tsx scripts/backfill-graph-links.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.40.0",

@@ -35,6 +35,11 @@ const distillResult = {
       proposedChange: "speculation interrupts it",
       reason: "extends it",
       confidenceScore: 70,
+      evidence: "speculation keeps interrupting it",
+      verification: {
+        verified: true,
+        note: "Quote found in what the investor said.",
+      },
     },
   ],
 };
@@ -64,10 +69,36 @@ describe("DistillPanel update proposals", () => {
       expect(body.targetId).toBe("i1");
       expect(body.updateType).toBe("APPEND");
       expect(body.conversationId).toBe("c1");
+      expect(body.evidence).toBe("speculation keeps interrupting it");
       // locks that the edited textarea state (not the original proposal) is sent
       expect(body.proposedChange).toBe(
         "edited: speculation interrupts compounding",
       );
     });
+  });
+
+  it("will not apply a proposal the verifier could not ground, and says why", async () => {
+    mockFetch.mockImplementation(() =>
+      ok({
+        ...distillResult,
+        updatesToExistingKnowledge: [
+          {
+            ...distillResult.updatesToExistingKnowledge[0],
+            evidence: undefined,
+            verification: {
+              verified: false,
+              note: "No supporting quote was given.",
+            },
+          },
+        ],
+      }),
+    );
+    render(<DistillPanel conversationId="c1" />);
+    fireEvent.click(screen.getByRole("button", { name: /distill knowledge/i }));
+    await waitFor(() => screen.getByRole("button", { name: /Apply update/i }));
+    expect(screen.getByRole("button", { name: /Apply update/i })).toBeDisabled();
+    expect(
+      screen.getByText(/No supporting quote was given\./),
+    ).toBeInTheDocument();
   });
 });

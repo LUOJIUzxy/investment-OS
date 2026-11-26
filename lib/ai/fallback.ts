@@ -433,6 +433,7 @@ export class FallbackProvider implements AIProvider {
             reason:
               "New reflection closely matches this existing insight; fold it in rather than duplicate.",
             confidenceScore: 55, // deterministic mid-confidence for a keyword-overlap match
+            evidence: message,
           });
         }
         continue;
@@ -440,7 +441,12 @@ export class FallbackProvider implements AIProvider {
       const title = firstSentence(message);
       const key = titleKey(title);
       if (insights.some((i) => titleKey(i.title) === key)) continue;
-      insights.push({ title, content: message, source: "CONVERSATION" });
+      insights.push({
+        title,
+        content: message,
+        source: "CONVERSATION",
+        evidence: message,
+      });
       if (insights.length >= 3) break;
     }
 
