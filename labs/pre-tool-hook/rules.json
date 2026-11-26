@@ -1,0 +1,17 @@
+[
+  {
+    "id": "prod-writes",
+    "tool": "write_file",
+    "arg": "path",
+    "pattern": "^prod/",
+    "text": "Files under prod/ are live for users as soon as they are written. Write to staging/ first unless the user asked for prod by name in this conversation."
+  },
+  {
+    "id": "no-keys-in-files",
+    "tool": "write_file",
+    "arg": "content",
+    "pattern": "api[_-]?key\\s*[:=]",
+    "flags": "i",
+    "text": "Do not write API keys into files. Refer to the environment variable instead."
+  }
+]
