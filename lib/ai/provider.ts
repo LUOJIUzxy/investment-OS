@@ -140,6 +140,8 @@ export interface InsightDraft {
   source?: string; // defaults to "CONVERSATION" at accept time
   confidence?: number;
   tags?: string[];
+  /** A quote from the investor that supports this insight (see verifyProposal.ts). */
+  evidence?: string;
 }
 export interface SkillDraftCandidate {
   name: string;
@@ -199,6 +201,8 @@ export interface UpdateSuggestion {
   reason: string;
   targetTitle?: string;
   confidenceScore?: number;
+  /** A quote from the investor that supports this update (see verifyProposal.ts). */
+  evidence?: string;
 }
 
 export interface KnowledgeDistillationResult {
@@ -222,6 +226,7 @@ export const DistillResultSchema = z.object({
       source: z.string().optional(),
       confidence: z.number().int().min(1).max(5).optional(),
       tags: z.array(z.string()).optional(),
+      evidence: z.string().optional(),
     }),
   ),
   skills: z.array(
@@ -277,6 +282,7 @@ export const DistillResultSchema = z.object({
       reason: z.string(),
       targetTitle: z.string().optional(),
       confidenceScore: z.number().int().min(0).max(100).optional(),
+      evidence: z.string().optional(),
     }),
   ),
 });

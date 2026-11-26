@@ -4,6 +4,10 @@ import {
   deleteConversation,
 } from "@/lib/storage/conversations";
 import { readJsonBody } from "@/lib/api/json";
+import {
+  deleteConfirmationPhrase,
+  matchesDeleteConfirmation,
+} from "@/lib/conversations/confirmDelete";
 
 export async function GET(
   _req: Request,
@@ -44,11 +48,31 @@ export async function PATCH(
   }
 }
 
+/**
+ * DELETE /api/conversations/[id]  { confirm: "<start of the title>" }
+ * Irreversible, so it is refused (409, with the phrase to type) unless the
+ * body repeats the conversation's confirmation phrase — see confirmDelete.ts.
+ */
 export async function DELETE(
-  _req: Request,
+  req: Request,
   ctx: { params: Promise<{ id: string }> },
 ) {
   const { id } = await ctx.params;
+  const convo = await getConversation(id);
+  if (!convo) return Response.json({ error: "Not found" }, { status: 404 });
+  const body = await readJsonBody(req);
+  const confirm = body.ok
+    ? (body.data as { confirm?: unknown } | null)?.confirm
+    : undefined;
+  if (!matchesDeleteConfirmation(confirm, convo.title)) {
+    return Response.json(
+      {
+        error: "confirmation_required",
+        phrase: deleteConfirmationPhrase(convo.title),
+      },
+      { status: 409 },
+    );
+  }
   try {
     await deleteConversation(id);
     return Response.json({ ok: true });

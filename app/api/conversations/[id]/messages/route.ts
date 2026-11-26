@@ -1,6 +1,7 @@
 import {
   getConversation,
   appendMessage,
+  listConversations,
   listMessages,
 } from "@/lib/storage/conversations";
 import { readJsonBody } from "@/lib/api/json";
@@ -61,7 +62,15 @@ export async function POST(
   }
   let reply: string;
   try {
-    reply = await chatReply(history, memory);
+    // history rows carry their ids, so a search by the coach skips what it
+    // can already see; conversationId labels matches from this conversation.
+    const recentConversations = (await listConversations()).filter(
+      (c) => c.id !== id,
+    );
+    reply = await chatReply(history, memory, {
+      conversationId: id,
+      recentConversations,
+    });
   } catch (err) {
     console.error("[chat] reply failed:", err);
     return Response.json({ error: "chat_failed" }, { status: 502 });

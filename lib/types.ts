@@ -278,5 +278,8 @@ export const KnowledgeUpdateInput = z.object({
   reason: z.string().optional(),
   confidenceScore: z.number().int().min(0).max(100).optional(),
   conversationId: z.string().min(1), // provenance edge source
+  // The investor quote that supports the update; the route verifies it against
+  // the conversation before anything is written.
+  evidence: z.string().optional(),
 });
 export type KnowledgeUpdateInputT = z.infer<typeof KnowledgeUpdateInput>;

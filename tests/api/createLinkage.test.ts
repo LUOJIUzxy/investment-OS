@@ -23,12 +23,25 @@ afterAll(async () => {
 
 describe("create routes create relationship edges via createLink (not arrays)", () => {
   it("POST /api/insights with conversationId creates the CONVERSATION PRODUCED INSIGHT edge", async () => {
+    // A conversation-sourced insight is only saved with a quote the investor
+    // wrote in that conversation, so the conversation has to exist.
+    await prisma.conversationMessage.deleteMany();
+    await prisma.conversation.deleteMany();
+    const conversation = await prisma.conversation.create({ data: {} });
+    await prisma.conversationMessage.create({
+      data: {
+        conversationId: conversation.id,
+        role: "USER",
+        content: "One speculative bet resets the whole game for me.",
+      },
+    });
     const res = await insightsPOST(
       req("http://test/api/insights", {
         title: "T",
         content: "c",
         source: "CONVERSATION",
-        conversationId: "conv-1",
+        conversationId: conversation.id,
+        evidence: "One speculative bet resets the whole game",
       }),
     );
     expect(res.status).toBe(200);
@@ -38,7 +51,7 @@ describe("create routes create relationship edges via createLink (not arrays)", 
       links.some(
         (l) =>
           l.sourceType === "CONVERSATION" &&
-          l.sourceId === "conv-1" &&
+          l.sourceId === conversation.id &&
           l.relationType === "PRODUCED",
       ),
     ).toBe(true);

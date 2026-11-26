@@ -72,3 +72,74 @@ export function listMessages(conversationId: string) {
     orderBy: { createdAt: "asc" },
   });
 }
+
+export interface MessageMatch {
+  id: string;
+  conversationId: string;
+  conversationTitle: string | null;
+  role: string;
+  createdAt: Date;
+  /** The text around the first match, not the whole message. */
+  snippet: string;
+}
+
+/** Characters kept on each side of a match. */
+const SNIPPET_CONTEXT = 120;
+
+function compilePattern(pattern: string): RegExp {
+  try {
+    return new RegExp(pattern, "i");
+  } catch {
+    // Not a valid regular expression — search for it as literal text.
+    return new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+  }
+}
+
+function snippetAround(content: string, index: number, length: number) {
+  const start = Math.max(0, index - SNIPPET_CONTEXT);
+  const end = Math.min(content.length, index + length + SNIPPET_CONTEXT);
+  const text = content.slice(start, end).replace(/\s+/g, " ").trim();
+  return `${start > 0 ? "…" : ""}${text}${end < content.length ? "…" : ""}`;
+}
+
+/**
+ * Grep over every stored chat message (all conversations), newest first.
+ * `pattern` is a case-insensitive regular expression; an invalid one is
+ * matched as literal text. Returns at most `limit` matches plus the full
+ * count, so a caller can tell the pattern was too broad.
+ *
+ * Scans in memory: fine for one person's conversations in SQLite, and it
+ * keeps real regex semantics that SQL LIKE cannot give.
+ */
+export async function searchMessages(
+  pattern: string,
+  opts: { limit?: number; excludeIds?: string[] } = {},
+): Promise<{ total: number; matches: MessageMatch[] }> {
+  const limit = opts.limit ?? 8;
+  const regex = compilePattern(pattern);
+  const rows = await prisma.conversationMessage.findMany({
+    where: {
+      role: { in: ["USER", "ASSISTANT"] },
+      id: { notIn: opts.excludeIds ?? [] },
+    },
+    include: { conversation: { select: { title: true } } },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+  });
+  const matches: MessageMatch[] = [];
+  let total = 0;
+  for (const row of rows) {
+    const hit = regex.exec(row.content);
+    if (!hit) continue;
+    total++;
+    if (matches.length >= limit) continue;
+    matches.push({
+      id: row.id,
+      conversationId: row.conversationId,
+      conversationTitle: row.conversation.title,
+      role: row.role,
+      createdAt: row.createdAt,
+      snippet: snippetAround(row.content, hit.index, hit[0].length),
+    });
+  }
+  return { total, matches };
+}

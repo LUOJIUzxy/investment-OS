@@ -3,6 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { getJSON, postJSON, deleteJSON } from "@/lib/client";
+import { splitFormCard } from "@/lib/ui/formCard";
+import FormCard from "./FormCard";
+import {
+  deleteConfirmationPhrase,
+  matchesDeleteConfirmation,
+} from "@/lib/conversations/confirmDelete";
 import DistillPanel from "./DistillPanel";
 
 interface Conversation {
@@ -15,6 +21,18 @@ interface Message {
   role: "USER" | "ASSISTANT" | "SYSTEM";
   content: string;
   createdAt: string;
+}
+
+/** A message's prose, plus the form a coach reply may carry. */
+function MessageBody({ role, content }: { role: string; content: string }) {
+  if (role !== "ASSISTANT") return <ReactMarkdown>{content}</ReactMarkdown>;
+  const { text, form } = splitFormCard(content);
+  return (
+    <>
+      <ReactMarkdown>{text}</ReactMarkdown>
+      {form && <FormCard form={form} />}
+    </>
+  );
 }
 
 /** Turn a chat API error code into a clear, actionable message for the user. */
@@ -40,6 +58,11 @@ export default function DiscussClient({
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  // The conversation whose delete is awaiting its typed confirmation.
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: string;
+    typed: string;
+  } | null>(null);
 
   const loadConversations = useCallback(async () => {
     try {
@@ -78,9 +101,10 @@ export default function DiscussClient({
     }
   }
 
-  async function removeConversation(id: string) {
+  async function removeConversation(id: string, confirm: string) {
     try {
-      await deleteJSON(`/api/conversations/${id}`);
+      await deleteJSON(`/api/conversations/${id}`, { confirm });
+      setPendingDelete(null);
       if (activeId === id) {
         setActiveId(null);
         setMessages([]);
@@ -160,6 +184,7 @@ export default function DiscussClient({
                 key={c.id}
                 style={{
                   display: "flex",
+                  flexWrap: "wrap",
                   alignItems: "center",
                   gap: 4,
                   padding: "0.4rem 0.5rem",
@@ -186,7 +211,7 @@ export default function DiscussClient({
                 </button>
                 <button
                   aria-label="Delete conversation"
-                  onClick={() => removeConversation(c.id)}
+                  onClick={() => setPendingDelete({ id: c.id, typed: "" })}
                   style={{
                     background: "none",
                     border: "none",
@@ -196,6 +221,60 @@ export default function DiscussClient({
                 >
                   ×
                 </button>
+                {pendingDelete?.id === c.id && (
+                  <div
+                    style={{
+                      flexBasis: "100%",
+                      fontSize: "0.75rem",
+                      color: "var(--muted)",
+                    }}
+                  >
+                    <p style={{ margin: "4px 0" }}>
+                      This deletes the whole conversation and can’t be undone.
+                      To confirm, type{" "}
+                      <strong style={{ color: "var(--text)" }}>
+                        {deleteConfirmationPhrase(c.title)}
+                      </strong>
+                    </p>
+                    <input
+                      aria-label="Type to confirm deletion"
+                      value={pendingDelete.typed}
+                      onChange={(e) =>
+                        setPendingDelete({ id: c.id, typed: e.target.value })
+                      }
+                      style={{
+                        width: "100%",
+                        background: "var(--bg)",
+                        color: "var(--text)",
+                        border: "1px solid var(--panel)",
+                        borderRadius: 6,
+                        padding: "0.25rem",
+                      }}
+                    />
+                    <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
+                      <button
+                        type="button"
+                        disabled={
+                          !matchesDeleteConfirmation(
+                            pendingDelete.typed,
+                            c.title,
+                          )
+                        }
+                        onClick={() =>
+                          removeConversation(c.id, pendingDelete.typed)
+                        }
+                      >
+                        Delete for good
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingDelete(null)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
@@ -258,7 +337,7 @@ export default function DiscussClient({
                 <div style={{ fontSize: "0.7rem", color: "var(--muted)" }}>
                   {m.role === "USER" ? "You" : "Coach"}
                 </div>
-                <ReactMarkdown>{m.content}</ReactMarkdown>
+                <MessageBody role={m.role} content={m.content} />
               </div>
             ))
           )}

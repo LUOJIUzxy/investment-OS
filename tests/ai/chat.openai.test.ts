@@ -1,4 +1,12 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+  afterAll,
+} from "vitest";
 
 const createMock = vi.fn();
 vi.mock("openai", () => ({
@@ -17,6 +25,7 @@ vi.mock("@/lib/ai/config", async (importOriginal) => ({
 
 import { chatReply } from "@/lib/ai/chat";
 import type { RelevantMemoryContext } from "@/lib/memory";
+import { prisma } from "@/lib/storage/prisma";
 
 const emptyMem: RelevantMemoryContext = {
   principles: [],
@@ -32,15 +41,44 @@ const withInsight: RelevantMemoryContext = {
   ],
 };
 
-beforeEach(() => {
+/** A model response that asks for one search. */
+function searchRequest(id: string, args: string) {
+  return {
+    choices: [
+      {
+        message: {
+          role: "assistant",
+          content: null,
+          tool_calls: [
+            {
+              id,
+              type: "function",
+              function: { name: "search_past_conversations", arguments: args },
+            },
+          ],
+        },
+      },
+    ],
+  };
+}
+
+function finalReply(text: string) {
+  return { choices: [{ message: { role: "assistant", content: text } }] };
+}
+
+beforeEach(async () => {
   createMock.mockReset();
-  createMock.mockResolvedValue({
-    choices: [{ message: { role: "assistant", content: "ok" } }],
-  });
+  createMock.mockResolvedValue(finalReply("ok"));
+  await prisma.conversationMessage.deleteMany();
+  await prisma.conversation.deleteMany();
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+afterAll(async () => {
+  await prisma.$disconnect();
 });
 
 describe("chatReply (OpenAI model)", () => {
@@ -88,5 +126,136 @@ describe("chatReply (OpenAI model)", () => {
       uncached: 952,
       turnsSent: 1,
     });
+  });
+});
+
+describe("chatReply (OpenAI model) — searching past conversations", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+  });
+
+  it("offers the search tool as a function", async () => {
+    await chatReply([{ role: "USER", content: "hello" }], emptyMem);
+    const { tools } = createMock.mock.calls[0][0];
+    expect(
+      tools.map((t: { function: { name: string } }) => t.function.name),
+    ).toEqual(["search_past_conversations", "present_form"]);
+    expect(tools[0].type).toBe("function");
+    expect(tools[0].function.parameters.required).toEqual([
+      "pattern",
+      "expectation",
+    ]);
+  });
+
+  it("runs the search the model asks for and sends the result back as a tool message", async () => {
+    const conversation = await prisma.conversation.create({
+      data: { title: "Meme coin regret" },
+    });
+    await prisma.conversationMessage.create({
+      data: {
+        conversationId: conversation.id,
+        role: "USER",
+        content: "I bought DOGE because of FOMO",
+        createdAt: new Date("2026-07-01T12:00:00Z"),
+      },
+    });
+    const request = searchRequest("call_1", '{"pattern":"fomo","expectation":"an earlier mention of fomo"}');
+    createMock
+      .mockResolvedValueOnce(request)
+      .mockResolvedValueOnce(finalReply("You mentioned FOMO on DOGE."));
+
+    const reply = await chatReply(
+      [{ role: "USER", content: "did I mention fomo before?" }],
+      emptyMem,
+    );
+
+    expect(reply).toBe("You mentioned FOMO on DOGE.");
+    expect(createMock).toHaveBeenCalledTimes(2);
+    const [first, second] = createMock.mock.calls.map((c) => c[0].messages);
+    expect(first).toHaveLength(2);
+    expect(second).toHaveLength(4);
+    expect(second[2]).toEqual(request.choices[0].message);
+    expect(second[3]).toEqual({
+      role: "tool",
+      tool_call_id: "call_1",
+      content:
+        '1 message matches "fomo" (newest first):\n[2026-07-01, "Meme coin regret", user] I bought DOGE because of FOMO\nYou expected: an earlier mention of fomo\nCheck the lines above against that before you answer. If they do not show it, tell the user what you found instead.',
+    });
+  });
+
+  it("returns unparseable arguments to the model as an error instead of failing the reply", async () => {
+    createMock
+      .mockResolvedValueOnce(searchRequest("call_1", '{"pattern": '))
+      .mockResolvedValueOnce(finalReply("ok"));
+
+    const reply = await chatReply(
+      [{ role: "USER", content: "hello" }],
+      emptyMem,
+    );
+
+    expect(reply).toBe("ok");
+    expect(createMock.mock.calls[1][0].messages[3]).toEqual({
+      role: "tool",
+      tool_call_id: "call_1",
+      content: "Error: `pattern` is required and must be a non-empty string.",
+    });
+  });
+
+  it("allows three rounds of searching, then requires an answer", async () => {
+    createMock
+      .mockResolvedValueOnce(searchRequest("call_1", '{"pattern":"a","expectation":"anything"}'))
+      .mockResolvedValueOnce(searchRequest("call_2", '{"pattern":"b","expectation":"anything"}'))
+      .mockResolvedValueOnce(searchRequest("call_3", '{"pattern":"c","expectation":"anything"}'))
+      .mockResolvedValueOnce(finalReply("Here is what I found."));
+
+    const reply = await chatReply(
+      [{ role: "USER", content: "hello" }],
+      emptyMem,
+    );
+
+    expect(reply).toBe("Here is what I found.");
+    const choices = createMock.mock.calls.map((c) => c[0].tool_choice);
+    expect(choices).toEqual([undefined, undefined, undefined, "none"]);
+  });
+
+  it("gives up instead of looping if the model keeps asking for searches", async () => {
+    createMock.mockResolvedValue(searchRequest("call_x", '{"pattern":"a","expectation":"anything"}'));
+
+    await expect(
+      chatReply([{ role: "USER", content: "hello" }], emptyMem),
+    ).rejects.toThrow(/round limit/i);
+    expect(createMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("attaches the form the model presents to the reply text", async () => {
+    createMock
+      .mockResolvedValueOnce({
+        choices: [
+          {
+            message: {
+              role: "assistant",
+              content: null,
+              tool_calls: [
+                {
+                  id: "call_1",
+                  type: "function",
+                  function: {
+                    name: "present_form",
+                    arguments:
+                      '{"component":"skill_card","props":{"name":"Wait a day","scenario":"Gap up","executionRule":"No adds"}}',
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce(finalReply("Here it is as a card."));
+
+    const reply = await chatReply([{ role: "USER", content: "ok" }], emptyMem);
+
+    expect(reply).toBe(
+      'Here it is as a card.\n\n```ui\n{"component":"skill_card","props":{"name":"Wait a day","scenario":"Gap up","executionRule":"No adds"}}\n```',
+    );
   });
 });

@@ -23,6 +23,11 @@ const fullResult = {
     {
       title: "Protect the compounding process",
       content: "One speculative bet resets the game.",
+      evidence: "one speculative bet resets the game",
+      verification: {
+        verified: true,
+        note: "Quote found in what the investor said.",
+      },
     },
   ],
   skills: [],
@@ -71,7 +76,46 @@ describe("DistillPanel", () => {
       const body = JSON.parse(call![1].body);
       expect(body.source).toBe("CONVERSATION");
       expect(body.conversationId).toBe("c1");
+      // the quote travels with the save so the server can check it again
+      expect(body.evidence).toBe("one speculative bet resets the game");
     });
+  });
+
+  it("shows the supporting quote of a verified insight", async () => {
+    mockFetch.mockImplementation(() => ok(fullResult));
+    render(<DistillPanel conversationId="c1" />);
+    fireEvent.click(screen.getByRole("button", { name: /distill knowledge/i }));
+    await screen.findByText("Insight candidate");
+    expect(
+      screen.getByText(/one speculative bet resets the game/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Accept" })).toBeEnabled();
+  });
+
+  it("will not accept an insight the verifier could not ground, and says why", async () => {
+    mockFetch.mockImplementation(() =>
+      ok({
+        ...fullResult,
+        insights: [
+          {
+            title: "Invented",
+            content: "Never said.",
+            evidence: "I always wait for a pullback",
+            verification: {
+              verified: false,
+              note: "The quote does not appear in the conversation.",
+            },
+          },
+        ],
+      }),
+    );
+    render(<DistillPanel conversationId="c1" />);
+    fireEvent.click(screen.getByRole("button", { name: /distill knowledge/i }));
+    await screen.findByText("Insight candidate");
+    expect(screen.getByRole("button", { name: "Accept" })).toBeDisabled();
+    expect(
+      screen.getByText(/The quote does not appear in the conversation\./),
+    ).toBeInTheDocument();
   });
 
   it("shows a calm empty state when there is nothing to distill", async () => {

@@ -17,8 +17,20 @@ function jsonReq(method: string, body: unknown) {
 }
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
 
+/** A stored conversation in which the investor said the given sentence. */
+async function conversationSaying(content: string) {
+  const c = await prisma.conversation.create({ data: {} });
+  await prisma.conversationMessage.create({
+    data: { conversationId: c.id, role: "USER", content },
+  });
+  return c.id;
+}
+
 beforeEach(async () => {
+  await prisma.knowledgeLink.deleteMany();
   await prisma.investmentInsight.deleteMany();
+  await prisma.conversationMessage.deleteMany();
+  await prisma.conversation.deleteMany();
   await prisma.tag.deleteMany();
 });
 afterAll(async () => {
@@ -37,6 +49,55 @@ describe("insights API", () => {
     expect(res.status).toBe(200);
     const created = await res.json();
     expect(created.status).toBe("DRAFT");
+  });
+
+  it("saves a distilled insight when its quote is in the conversation, and records the quote as its source", async () => {
+    const conversationId = await conversationSaying(
+      "One speculative bet resets the whole game for me.",
+    );
+    const res = await createPOST(
+      jsonReq("POST", {
+        title: "Protect compounding",
+        content: "A speculative action can interrupt compounding.",
+        source: "CONVERSATION",
+        conversationId,
+        evidence: "One speculative bet resets the whole game",
+      }),
+    );
+    expect(res.status).toBe(200);
+    const created = await res.json();
+    const links = await prisma.knowledgeLink.findMany();
+    expect(links).toHaveLength(1);
+    expect(links[0]).toMatchObject({
+      sourceType: "CONVERSATION",
+      sourceId: conversationId,
+      targetType: "INSIGHT",
+      targetId: created.id,
+      relationType: "PRODUCED",
+      reason: 'Evidence: "One speculative bet resets the whole game"',
+    });
+  });
+
+  it("refuses a distilled insight whose quote is not in the conversation, and saves nothing", async () => {
+    const conversationId = await conversationSaying(
+      "One speculative bet resets the whole game for me.",
+    );
+    const res = await createPOST(
+      jsonReq("POST", {
+        title: "Protect compounding",
+        content: "A speculative action can interrupt compounding.",
+        source: "CONVERSATION",
+        conversationId,
+        evidence: "I always wait for a pullback before buying",
+      }),
+    );
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({
+      error: "unverified",
+      note: "The quote does not appear in the conversation.",
+    });
+    expect(await prisma.investmentInsight.count()).toBe(0);
+    expect(await prisma.knowledgeLink.count()).toBe(0);
   });
 
   it("rejects an invalid source", async () => {
