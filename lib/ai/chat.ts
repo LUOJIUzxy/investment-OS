@@ -7,6 +7,7 @@ import {
 } from "@/lib/prompts/discuss";
 import type { RelevantMemoryContext } from "@/lib/memory";
 import { getAIConfig, providerForModel } from "./config";
+import { traceAnthropic, traced, traceOpenAI } from "./tracing";
 import { pruneInBatches } from "./historyWindow";
 import {
   SEARCH_PAST_CONVERSATIONS,
@@ -82,6 +83,24 @@ export async function chatReply(
   memory: RelevantMemoryContext = EMPTY_MEMORY,
   options: ChatOptions = {},
 ): Promise<string> {
+  // One trace per reply (when tracing is on; see lib/ai/tracing.ts). The model
+  // calls underneath carry the full prompt, so this run records only which
+  // message was answered and what came back.
+  return traced("coach_reply", "chain", generateReply, {
+    metadata: options.conversationId ? { thread_id: options.conversationId } : undefined,
+    processInputs: (turns) => ({
+      message: turns.filter((t) => t.role === "USER").at(-1)?.content ?? "",
+      turns: turns.length,
+    }),
+    processOutputs: (reply) => ({ reply }),
+  })(history, memory, options);
+}
+
+async function generateReply(
+  history: ChatTurn[],
+  memory: RelevantMemoryContext,
+  options: ChatOptions,
+): Promise<string> {
   const config = await getAIConfig();
   const provider = providerForModel(config.selectedModel);
   const systemPrompt = buildDiscussSystemPrompt();
@@ -111,7 +130,7 @@ export async function chatReply(
 
   if (provider === "openai") {
     if (!config.openaiApiKey) throw new Error("OpenAI API key not configured");
-    const client = new OpenAI({ apiKey: config.openaiApiKey });
+    const client = traceOpenAI(new OpenAI({ apiKey: config.openaiApiKey }));
     // OpenAI caches prompt prefixes automatically, so the same ordering
     // applies; there are no explicit breakpoints to place.
     let messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
@@ -192,7 +211,9 @@ export async function chatReply(
   // Anthropic (default)
   if (!config.anthropicApiKey)
     throw new Error("Anthropic API key not configured");
-  const client = new Anthropic({ apiKey: config.anthropicApiKey });
+  const client = traceAnthropic(
+    new Anthropic({ apiKey: config.anthropicApiKey }),
+  );
   let messages: Anthropic.MessageParam[] = turns.map((t, i) => {
     const content: Anthropic.TextBlockParam[] = [
       { type: "text", text: t.content },
@@ -263,7 +284,19 @@ export async function chatReply(
   throw new Error("Model kept requesting tools after the round limit");
 }
 
-async function runTool(
+function runTool(
+  name: string,
+  input: unknown,
+  ctx: ToolContext,
+  shown: { card: FormCard | null },
+): Promise<ToolOutcome> {
+  return traced(name, "tool", () => executeTool(name, input, ctx, shown), {
+    processInputs: () => ({ input }),
+    processOutputs: (outcome) => ({ content: outcome.content, isError: outcome.isError }),
+  })();
+}
+
+async function executeTool(
   name: string,
   input: unknown,
   ctx: ToolContext,

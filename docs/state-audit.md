@@ -39,11 +39,16 @@ processes, as of 2026-11-26. Sizes are from that day.
 ## Environment variables the code reads
 
 `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `AI_MODEL`, `DATABASE_URL`,
-`EMBEDDING_PROVIDER` (`none` disables embeddings; set for tests), `NODE_ENV`.
+`EMBEDDING_PROVIDER` (`none` disables embeddings; set for tests), `NODE_ENV`,
+and `LANGSMITH_TRACING` with `LANGSMITH_API_KEY` (both needed to turn tracing
+on; see `lib/ai/tracing.ts`). The LangSmith library itself also reads
+`LANGSMITH_PROJECT`, `LANGSMITH_ENDPOINT`, `LANGSMITH_HIDE_INPUTS`,
+`LANGSMITH_HIDE_OUTPUTS` and `LANGSMITH_TRACING_BACKGROUND`.
 
 Prisma loads `.env` into the process, so `.env` reaches server code even where
-nothing loads it explicitly. Tests override `DATABASE_URL` and
-`EMBEDDING_PROVIDER` in `vitest.config.ts`.
+nothing loads it explicitly. Tests override `DATABASE_URL`,
+`EMBEDDING_PROVIDER` and `LANGSMITH_TRACING` in `vitest.config.ts`, so a
+tracing key in `.env` cannot make a test run send traces.
 
 ## State held in a running process
 
@@ -62,6 +67,7 @@ Two processes on the same `dev.db` (the dev server and a script such as
 | Prompt cache for coach chat | Anthropic, keyed on the exact request prefix   | 5 minutes from the last request that read or wrote it.                            |
 | Automatic prompt cache      | OpenAI, when an OpenAI model is selected       | Provider-controlled.                                                              |
 | Requests and responses      | The model provider, under its retention policy | Not controlled here. Every chat turn sends up to 40 messages of the conversation. |
+| Traces of model calls (only when tracing is on) | LangSmith, in the project named by `LANGSMITH_PROJECT` | Under LangSmith's retention for the account. Each trace holds the full prompt and reply unless the hide switches are set. |
 
 ## Deliberately not persisted
 

@@ -19,6 +19,7 @@
     "@huggingface/transformers": "^4.2.0",
     "@prisma/client": "^6.3.0",
     "jszip": "^3.10.1",
+    "langsmith": "^0.14.0",
     "next": "^15.1.0",
     "openai": "^6.47.0",
     "react": "^19.0.0",

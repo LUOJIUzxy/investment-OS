@@ -30,6 +30,7 @@ import {
   type KnowledgeDistillationResult,
 } from "./provider";
 import { FallbackProvider } from "./fallback";
+import { traceOpenAI } from "./tracing";
 import { z } from "zod";
 
 function parseJson(text: string): unknown {
@@ -67,7 +68,8 @@ export class OpenAIProvider implements AIProvider {
   }
 
   private getClient(): OpenAI {
-    if (!this._client) this._client = new OpenAI({ apiKey: this.apiKey });
+    if (!this._client)
+      this._client = traceOpenAI(new OpenAI({ apiKey: this.apiKey }));
     return this._client;
   }
 

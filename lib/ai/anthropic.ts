@@ -30,6 +30,7 @@ import {
   type KnowledgeDistillationResult,
 } from "./provider";
 import { FallbackProvider } from "./fallback";
+import { traceAnthropic } from "./tracing";
 import { z } from "zod";
 
 /**
@@ -80,7 +81,8 @@ export class AnthropicProvider implements AIProvider {
   }
 
   private getClient(): Anthropic {
-    if (!this._client) this._client = new Anthropic({ apiKey: this.apiKey });
+    if (!this._client)
+      this._client = traceAnthropic(new Anthropic({ apiKey: this.apiKey }));
     return this._client;
   }
 
