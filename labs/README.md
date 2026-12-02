@@ -1,15 +1,20 @@
 # Labs
 
-Twelve small, self-contained exercises in agent engineering and one set of
+Seventeen small, self-contained exercises in agent engineering and one set of
 reading notes. None of them is
 wired into the app; they share only `labs/shared/agent.ts`.
 
-Everything here runs offline. No lab calls a real model: each one runs against
+The tests run offline. No test calls a real model: each lab runs against
 a scripted stand-in that decides from the conversation history alone. The
 stand-in and a real model have the same shape (`Model` in
 [shared/agent.ts](shared/agent.ts): history in, next turn out), so swapping one
 in is a one-function change. Until that is done, these labs show that the
 mechanisms work. They do not show how a real model behaves inside them.
+
+Two scripts reach outside when you run them by hand, and neither is run by
+the tests: [event-cursor/cli.ts](event-cursor/cli.ts) fetches a feed if you
+give it a URL, and [review-committee/live.ts](review-committee/live.ts) calls
+two real models and spends API credit.
 
 ```bash
 npx vitest run labs
@@ -29,6 +34,11 @@ npx vitest run labs
 | [meta-server](meta-server) | One meta-server | An MCP server in front of three others that exposes four tools: discover_server, discover_tools, get_tool_schema, invoke_tool. Runs over stdio. | MCP is hand-written here and has not been run against a real client or the official SDK. Token counts are estimates. |
 | [script-mode](script-mode) | Script mode | One `run_script` tool runs model-written JavaScript that calls the existing tools. Same answer as 31 tool calls, with one result in context instead of 31. | `vm` in a worker thread is not a security boundary. |
 | [code-as-action](code-as-action) | Code as the action | The same idea on a scraping task: one piece of code reads a table from a local HTML page and returns only the answer. | It is not browser-use and drives no browser. See below. |
+| [event-cursor](event-cursor) | Cursors | A script polls a feed, keeps the last cursor in a file and starts a turn only for items it has not delivered. The cursor moves after the turn, so a turn that fails gets the same items again. Handles "more waiting", missed events and repeats, and makes a cursor for RSS and GitHub event pages from the newest item's id. Tested with two real processes. | Poll only. It uses the field names of MCP Events' `events/poll` but speaks no MCP: no `events/list`, no push stream, no webhook. |
+| [durable-loop](durable-loop) | A tiny durable loop | Each step is a SQLite row of `{messages, pending_tool_intent, tool_result}`: intent written before the tool runs, result after. Killed with SIGKILL at three points and resumed by a new process, a transfer happens once. | The loop cannot tell "the tool ran and the result was lost" from "the tool never ran". It depends on the tool recognising a repeated key, and stops to ask when the tool cannot. Uses Node's built-in SQLite, which prints an experimental warning. |
+| [probe-and-verify](probe-and-verify) | Probe and verify | A read-only check before the first model call, and a list of what each tool call really changed, taken from the files. Ten editing tasks under all four combinations; see the numbers below. | The tasks and the stand-in's policy were written for this lab, so the rates describe them and nothing wider. |
+| [review-committee](review-committee) | A mini review committee | One review prompt, three runs across two models, merged three ways: a vote with findings matched by line, a vote with findings grouped by a model, and an aggregator. Scored against planted bugs and decoys, which tests prove by running the code. Three live runs are recorded below. | One run per fixture, so the differences are single observations. No reviewer in any run reported a false positive, so nothing here tests what a vote is for: filtering out findings that are wrong. |
+| [guarded-tool](guarded-tool) | Rules outside the model | A payment tool behind a guard: denied unless a person approved that exact call (hash of tool name and arguments), one approval per call, and a receipt per request id so a retry returns the receipt instead of paying again. A scripted model that tries six ways round it pays once. | Approves exact calls only, no ranges or limits. The guard directory is protected by the model's file tool being confined, not by the operating system. |
 | agent-substrate | Agent Substrate | Reading notes only, below. | Nothing was installed or run. |
 
 ## Measured here
@@ -55,7 +65,199 @@ not their share of the context window.
 context; the script took two turns and put one result in, under 1% of the
 characters. Both made the same 31 calls against the tools.
 
+**Probe and verify.** Ten tasks, each a small edit to one to three config
+files, run by one stand-in model under four set-ups
+(`compare` in [probe-and-verify/probeVerify.ts](probe-and-verify/probeVerify.ts)).
+A run counts as right when the files end up as intended and the agent says
+so, or when the task cannot be done and the agent says so having changed
+nothing.
+
+| | Right, of 10 | Model calls |
+| --- | --- | --- |
+| Neither check | 3 | 26 |
+| Probe only | 5 | 18 |
+| Verify only | 8 | 38 |
+| Both | 10 | 30 |
+
+The two checks catch different failures. Without verification, five tasks end
+with the agent saying "Done." over files that are wrong: the replace tool
+answers "ok" whether it changed three lines or none. Without the probe, two
+tasks stop half-way, with the first file edited and the second unwritable.
+The probe saves model calls and verification spends them. These numbers come
+from tasks chosen to contain those failures, so they show what each check
+catches and not how often it would matter on real work.
+
+**Review committee.** There are three fixtures. `transfer` is 29 lines with
+five planted bugs. `portfolio` is 126 lines with eight planted bugs and four
+decoys (code that looks wrong and is right). `engine` is 396 lines with no
+comments, fifteen planted bugs and seven decoys; several of its bugs only show
+when two functions are read together. Proof tests
+([portfolio](review-committee/fixtures/portfolio.proof.test.ts),
+[engine](review-committee/fixtures/engine.proof.test.ts)) run the code and
+show each bug misbehaving and each decoy behaving.
+
+A finding is scored as a planted bug when it is within three lines of it and
+uses one of that bug's keywords. The keywords are a heuristic, so read the
+findings printed by `live.ts` before trusting a score.
+
+*Canned answers (offline).* With the hand-written answers in
+[review-committee/fixtures/runs.ts](review-committee/fixtures/runs.ts), each
+single review finds 3 of the 5 `transfer` bugs with one false positive. Keeping
+what two of three runs flagged gives the same score: it passes a doubtful
+finding that one model made in both of its runs and drops two real bugs that
+only one run saw. Requiring two different models to agree removes the false
+positive and keeps 2 of 5. Those answers were written to show these two
+effects; they are not measurements of any model.
+
+*Live, `transfer`, December 2, 2026.* Two runs of `claude-opus-5-5` and one of
+`claude-sonnet-5-5`, aggregated by `claude-opus-5-5`: 3,606 input and 2,800
+output tokens over four calls. Both models are Anthropic's, because the OpenAI
+key in `.env` was rejected, so the reviewers are more alike than the exercise
+intends. This run predates the model-grouped vote. Scores are under the
+current scoring, recomputed from the recorded findings.
+
+| | Kept | Precision | Recall | Missed |
+| --- | --- | --- | --- | --- |
+| Opus, run 1 | 5 | 1.00 | 1.00 | |
+| Opus, run 2 | 5 | 1.00 | 1.00 | |
+| Sonnet | 4 | 1.00 | 0.80 | self-transfer |
+| Vote by line, 2 of 3 | 5 | 1.00 | 1.00 | |
+| Vote by line, 2 models | 3 | 1.00 | 0.60 | saves-not-atomic, self-transfer |
+| Aggregator | 5 | 1.00 | 1.00 | |
+
+Sonnet reported the non-atomic balance update at line 9 and Opus at line 11.
+Matching by line put Sonnet's finding in the group for the different bug on
+line 8, so the vote that needs two models dropped a finding both models had
+made.
+
+*Live, `portfolio`, December 2, 2026.* Two runs of `claude-haiku-5-5` and one
+of `claude-sonnet-5-5`; Haiku also did the grouping and the aggregation.
+14,179 input and 5,187 output tokens over five calls.
+
+| | Kept | Precision | Recall | Missed |
+| --- | --- | --- | --- | --- |
+| Haiku, run 1 | 8 | 1.00 | 1.00 | |
+| Haiku, run 2 | 8 | 1.00 | 1.00 | |
+| Sonnet | 8 | 1.00 | 1.00 | |
+| Vote by line, 2 of 3 | 7 | 1.00 | 0.88 | reassigned-parameter |
+| Vote by line, 2 models | 7 | 1.00 | 0.88 | reassigned-parameter |
+| Vote on model groups, 2 of 3 | 8 | 1.00 | 1.00 | |
+| Vote on model groups, 2 models | 8 | 1.00 | 1.00 | |
+| Aggregator | 8 | 1.00 | 1.00 | |
+
+Every review found all eight bugs and flagged no decoy, so there was nothing
+for a merge to decide. The fixture's comments state what each function should
+do, which turns most of its bugs into a mismatch a careful reader can spot.
+Voting by line still lost a finding, by merging two different bugs on adjacent
+lines (33 and 34) into one.
+
+*Live, `engine`, December 2, 2026.* The same models in the same roles. 36,323
+input and 11,230 output tokens over five calls. The findings are saved in
+[fixtures/engine.run-2026-12-02.json](review-committee/fixtures/engine.run-2026-12-02.json)
+and a test recomputes the single-review, vote-by-line and aggregator rows from
+them. The model's grouping was not saved; the two rows that depend on it are
+as printed by the run.
+
+| | Kept | Precision | Recall | Missed |
+| --- | --- | --- | --- | --- |
+| Haiku, run 1 | 11 | 1.00 | 0.73 | limit-inverted, release-in-finally, dedupe-by-order, plan-overspend |
+| Haiku, run 2 | 13 | 1.00 | 0.87 | sort-in-place, release-in-finally |
+| Sonnet | 13 | 1.00 | 0.87 | sell-cost-basis, ttl-units |
+| Vote by line, 2 of 3 | 14 | 1.00 | 0.93 | release-in-finally |
+| Vote by line, 2 models | 11 | 1.00 | 0.73 | release-in-finally, sell-cost-basis, ttl-units, history-order |
+| Vote on model groups, 2 of 3 | 14 | 1.00 | 0.93 | release-in-finally |
+| Vote on model groups, 2 models | 12 | 1.00 | 0.80 | release-in-finally, sell-cost-basis, ttl-units |
+| Aggregator | 15 | 1.00 | 1.00 | |
+
+What the three live runs show, and what they do not:
+
+- On `engine` the reviews did differ. No single review found more than 13 of
+  the 15 bugs, and the three together found all 15.
+- Every merge beat or matched every single review on recall except the vote
+  that needs two models. The aggregator kept all 15. The two-of-three vote
+  kept 14 and lost the one bug only one reviewer saw: cash released in a
+  `finally` block, which is a bug only in the light of another function. A
+  vote cannot keep a finding made once, however good it is.
+- Requiring two different models to agree was the worst merge here: 0.73
+  matched by line and 0.80 on model groups, against 0.87 for two of the three
+  single reviews. It dropped two bugs that both Haiku runs found and Sonnet
+  missed. With one run of the second model, "two models"
+  means "the second model must have found it too".
+- None of this tests precision. Across all three runs and nine reviews, no
+  reviewer reported a single finding that was wrong, and none of the eleven
+  decoys was flagged. A vote exists to filter out wrong findings, and there
+  were none to filter. With no false positives, keeping everything is the best
+  merge, and that is what the aggregator did. These runs cannot tell an
+  aggregator that judges well from one that keeps whatever it is given.
+- Matching by line cost a real finding in every run, in three ways: one bug
+  cited two lines apart by two models, two different bugs on adjacent lines
+  merged into one, and one bug cited at line 374 by one model and line 387 by
+  the other. Letting a model do the grouping, with the count still deciding,
+  fixed the last two for one more call.
+- Nothing in the committee checks a finding. All three `portfolio` reviews
+  were right that `sum !== 1` is a floating-point bug, and all three backed it
+  with weights that do in fact sum to exactly 1. The aggregator repeated the
+  wrong example. On `engine`, one Haiku run said the cache expires quotes
+  1000 times too late when it is too early; the vote keeps the wording of
+  whichever reviewer it saw first, and here that happened to be the right one.
+- The answer key needed a correction after the `engine` run: three findings
+  about the price history pointed at a line inside the search loop that the
+  key did not list, and were scored as false positives until it did. The
+  scores above are after that correction. Scoring by line and keyword is a
+  convenience; the findings still have to be read.
+
+Each of these is one run. Reviews vary from run to run (the two Haiku runs on
+`engine` missed different bugs), so a different run could order the merges
+differently.
+
 ## Notes from the reading
+
+### MCP Events
+
+Sources: the extension's [overview](https://modelcontextprotocol.io/extensions/events/overview)
+and the start of [SEP-3415](https://modelcontextprotocol.io/seps/3415-events-extension.md).
+The full specification in the `ext-events` repository was not read, and the
+overview says it takes precedence over the SEP.
+
+- The extension is `io.modelcontextprotocol/events`, in beta. Both sides have
+  to opt in.
+- An event type lists which of three delivery modes it supports: poll, push
+  and webhook. None is required.
+- **Poll** is `events/poll` with a name, arguments and a cursor. There is no
+  subscribe step and the server need keep nothing per client. The result
+  carries `events`, `cursor`, `truncated`, `hasMore` and `nextPollMs`.
+- The cursor is opaque and issued by the server. The client stores the latest
+  one durably and sends it back. A null cursor means "start from now": no
+  events, and a fresh cursor.
+- When the server cannot serve from a cursor it does not fail. It answers from
+  a position it can serve and sets `truncated: true`.
+- `hasMore: true` means poll again at once. `nextPollMs` is a suggestion, and
+  clients are told to keep a floor under it.
+- Delivery is at-least-once if the source is durable and the client resumes
+  from its last cursor. Repeats are told apart by `eventId`. Poll and push
+  have no acknowledgement: storing the cursor is the acknowledgement.
+- **Push** (`events/stream`) is one long-lived request per subscription. Each
+  event and each heartbeat carries a cursor, so after a dropped connection the
+  client reopens the stream with the last one it saw.
+- **Webhook** (`events/subscribe`) adds a callback URL, a client-supplied
+  secret and an expiry the client has to refresh. Deliveries are signed with
+  HMAC-SHA256. The client passes its last cursor on every refresh, which is
+  how a lapsed subscription catches up.
+
+All three modes are the same loop with a different transport: hold a cursor,
+resume from it, expect repeats, and treat `truncated` as "go and look". The
+lab implements that loop for poll, and saves the cursor only after the turn
+has finished.
+
+### The other four picks
+
+No first-hand source was read for these. A web search found no page describing
+AgentScope Durable's `pending_tool_intent`, openJiuwen's probe and verify
+steps, AWS Greenlight or EBDP, so the labs are built from the exercise
+descriptions alone. For the review committee, a search summary of GitHub's
+changelog for November 6, 2026 says balanced-effort Copilot reviews use three
+reviewer models and a fourth that combines their findings; the page itself was
+not read.
 
 ### Specs and proofs in AlphaProof's IMO 2024 solutions
 

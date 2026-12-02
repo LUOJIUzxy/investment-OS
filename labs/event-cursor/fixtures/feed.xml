@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Example filings</title>
+    <link>https://example.test/filings</link>
+    <item>
+      <title><![CDATA[NVDA files 10-Q & raises guidance]]></title>
+      <link>https://example.test/filings/3</link>
+      <guid isPermaLink="false">filing-3</guid>
+      <pubDate>Wed, 02 Dec 2026 14:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>TSM monthly revenue</title>
+      <link>https://example.test/filings/2</link>
+      <guid>filing-2</guid>
+      <pubDate>Tue, 01 Dec 2026 09:30:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>ASML order book update</title>
+      <link>https://example.test/filings/1</link>
+      <pubDate>Mon, 30 Nov 2026 08:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>
