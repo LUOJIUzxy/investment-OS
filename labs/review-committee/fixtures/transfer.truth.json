@@ -1,0 +1,40 @@
+{
+  "bugs": [
+    {
+      "id": "exact-balance-refused",
+      "lines": [8],
+      "snippet": "from.balance > amount",
+      "keywords": [">=", "exact", "off-by-one", "full balance", "entire balance", "whole balance"],
+      "what": "`>` should be `>=`: moving the whole balance is refused as insufficient funds."
+    },
+    {
+      "id": "saves-not-atomic",
+      "lines": [11, 12],
+      "snippet": "await db.saveAccount(from)",
+      "keywords": ["atomic", "transaction", "partial"],
+      "what": "The two saves are separate writes. A failure after the first takes money from one account without adding it to the other."
+    },
+    {
+      "id": "day-of-week",
+      "lines": [17],
+      "snippet": "getDay()",
+      "keywords": ["getday", "getdate", "day of the week", "weekday"],
+      "what": "`getDay()` is the day of the week (0-6), stored as dayOfMonth. It should be `getDate()`."
+    },
+    {
+      "id": "loop-past-end",
+      "lines": [25, 26],
+      "snippet": "i <= entries.length",
+      "keywords": ["<=", "past the end", "one past", "out of bounds", "undefined", "off-by-one"],
+      "what": "`i <= entries.length` reads one past the end and throws on `undefined.fromId`."
+    },
+    {
+      "id": "self-transfer",
+      "lines": [3, 4],
+      "snippet": "db.getAccount(fromId)",
+      "keywords": ["self", "same account", "itself", "fromid === toid", "fromid == toid"],
+      "what": "When fromId equals toId the code holds two copies of one account; the second save overwrites the first and the balance grows by the amount."
+    }
+  ],
+  "decoys": []
+}

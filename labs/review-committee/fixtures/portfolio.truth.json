@@ -1,0 +1,86 @@
+{
+  "bugs": [
+    {
+      "id": "sells-before-checking",
+      "lines": [30, 33],
+      "snippet": "lot.qty -= used",
+      "keywords": ["not enough", "before", "partial", "already", "after mutat", "after the loop", "validat", "nothing is sold", "half"],
+      "what": "The lots are reduced inside the loop and the not-enough-shares check comes after it, so a sale that is refused has already emptied every lot. The comment promises nothing is sold."
+    },
+    {
+      "id": "reassigned-parameter",
+      "lines": [34],
+      "snippet": "lots = lots.filter",
+      "keywords": ["reassign", "caller", "local", "parameter", "no effect", "not removed", "never removed", "in place", "original array"],
+      "what": "Assigning to the parameter changes only the local name. The caller's array keeps its emptied lots, which the comment says are removed."
+    },
+    {
+      "id": "shallow-copy",
+      "lines": [49, 48],
+      "snippet": "next.positions.push",
+      "keywords": ["shallow", "mutat", "original", "shared", "same array", "same positions", "unchanged"],
+      "what": "The spread copies the object but not its positions array, so the push also changes the portfolio that was passed in."
+    },
+    {
+      "id": "float-equality",
+      "lines": [60],
+      "snippet": "sum !== 1",
+      "keywords": ["float", "precision", "epsilon", "tolerance", "0.1", "rounding", "exact"],
+      "what": "Some weights that add up to 1 do not sum to exactly 1 in floating point: 0.6, 0.3, 0.1 gives 0.9999999999999999, and so do ten weights of 0.1. Valid weights are rejected, depending on their order."
+    },
+    {
+      "id": "default-sort",
+      "lines": [65],
+      "snippet": ".sort()",
+      "keywords": ["lexicograph", "string", "comparator", "compare function", "numeric", "alphabet"],
+      "what": "sort() with no comparator orders numbers as strings: 100 comes before 9."
+    },
+    {
+      "id": "price-after-not-before",
+      "lines": [80, 77],
+      "snippet": "points[lo]?.price",
+      "keywords": ["lo - 1", "lo-1", "after", "next", "off-by-one", "off by one", "first point", "wrong index", "later", "future"],
+      "what": "When the loop ends, lo is the first point after t. The latest point at or before t is at lo - 1."
+    },
+    {
+      "id": "read-does-not-count-as-use",
+      "lines": [94, 100],
+      "snippet": "return this.entries.get(symbol)",
+      "keywords": ["recen", "lru", "refresh", "least recently", "reading", "get()", "on get", "on read", "fifo"],
+      "what": "get() does not move the entry to the back, so eviction is by when a price was last set, not last used. The comment says reading counts as using."
+    },
+    {
+      "id": "sleep-not-awaited",
+      "lines": [122],
+      "snippet": "sleep(baseMs",
+      "keywords": ["await", "promise", "no delay", "immediately", "backoff", "does not wait", "never waits"],
+      "what": "sleep() is not awaited, so the retries happen at once with no wait between them."
+    }
+  ],
+  "decoys": [
+    {
+      "id": "splice-in-a-loop",
+      "lines": [41],
+      "snippet": "lots.splice(i, 1)",
+      "what": "Splicing while looping is safe here because the loop runs from the end."
+    },
+    {
+      "id": "unsigned-shift",
+      "lines": [76],
+      "snippet": ">>> 1",
+      "what": "(lo + hi) >>> 1 is a correct midpoint."
+    },
+    {
+      "id": "evicts-first-key",
+      "lines": [100],
+      "snippet": "keys().next().value",
+      "what": "A Map iterates in insertion order, so its first key is the oldest entry. The eviction line is right; the bug is in get()."
+    },
+    {
+      "id": "retry-loop-bound",
+      "lines": [117],
+      "snippet": "attempt <= retries",
+      "what": "`<=` is right: one first try plus `retries` more."
+    }
+  ]
+}

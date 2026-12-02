@@ -1,0 +1,29 @@
+// Moves money between two accounts and records a ledger entry.
+export async function transfer(db, fromId, toId, amount, at) {
+  const from = await db.getAccount(fromId);
+  const to = await db.getAccount(toId);
+  if (!from || !to) throw new Error("unknown account");
+  if (amount <= 0) throw new Error("amount must be positive");
+
+  if (from.balance > amount) {
+    from.balance -= amount;
+    to.balance += amount;
+    await db.saveAccount(from);
+    await db.saveAccount(to);
+  } else {
+    throw new Error("insufficient funds");
+  }
+
+  const day = new Date(at).getDay();
+  await db.addLedgerEntry({ fromId, toId, amount, dayOfMonth: day });
+  return { ok: true };
+}
+
+// Sums the transfers a customer made today, to enforce a daily limit.
+export function totalToday(entries, customerId) {
+  let total = 0;
+  for (let i = 0; i <= entries.length; i++) {
+    if (entries[i].fromId === customerId) total += entries[i].amount;
+  }
+  return total;
+}

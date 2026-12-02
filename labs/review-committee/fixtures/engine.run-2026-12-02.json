@@ -1,0 +1,234 @@
+{
+  "fixture": "engine",
+  "date": "2026-12-02",
+  "runs": [
+    {
+      "reviewer": "A-1",
+      "model": "claude-haiku-5-5",
+      "findings": [
+        {
+          "line": 60,
+          "title": "rulesFor mutates the shared DEFAULT_RULES object via Object.assign, so overrides leak into every later call."
+        },
+        {
+          "line": 88,
+          "title": "deposit parses the text with Number() and adds it raw, but all cash is stored in cents (parseAmount/formatAmount), so a deposit is 100x too small."
+        },
+        {
+          "line": 108,
+          "title": "monthStart passes the 1-based month straight to Date.UTC, which expects a 0-based month, so every month starts one month late."
+        },
+        {
+          "line": 156,
+          "title": "nextToWork sorts account.orders in place, which reorders the array and changes what latestOrder (line 152) returns."
+        },
+        {
+          "line": 192,
+          "title": "expireOrders splices the array (via cancelOrder) while iterating over it with for...of, so the element after each removed order is skipped."
+        },
+        {
+          "line": 261,
+          "title": "recordFill computes avgPrice as a simple 2-point average, which is wrong once there are more than two fills."
+        },
+        {
+          "line": 286,
+          "title": "On a sell, position cost is reduced by the sale proceeds (value) rather than by the average cost basis of the shares sold."
+        },
+        {
+          "line": 326,
+          "title": "new Array(24).fill([]) shares one array reference across all 24 buckets, so every fill is pushed into the same array."
+        },
+        {
+          "line": 339,
+          "title": "page() computes hasMore from items, which is already sliced to at most limit, so hasMore is always false."
+        },
+        {
+          "line": 362,
+          "title": "QuoteCache compares a millisecond time difference against ttlSeconds, so entries expire 1000x too early (15 ms by default)."
+        },
+        {
+          "line": 387,
+          "title": "priceAt binary search assumes ascending timestamps, but add() uses unshift so points are stored newest-first, which breaks the search."
+        }
+      ]
+    },
+    {
+      "reviewer": "A-2",
+      "model": "claude-haiku-5-5",
+      "findings": [
+        {
+          "line": 60,
+          "title": "rulesFor mutates the shared DEFAULT_RULES object via Object.assign(DEFAULT_RULES, ...), so overrides leak into every later call."
+        },
+        {
+          "line": 89,
+          "title": "deposit parses the amount with Number() instead of parseAmount, so it adds whole units while every other balance is stored in cents."
+        },
+        {
+          "line": 108,
+          "title": "monthStart passes the 1-based month straight to Date.UTC, which expects a 0-based month, so it returns the first day of the following month."
+        },
+        {
+          "line": 192,
+          "title": "expireOrders iterates account.orders while cancelOrder splices from it, so the next order is skipped."
+        },
+        {
+          "line": 218,
+          "title": "canFill inverts the limit comparison: a buy limit should fill when ask <= limit and a sell limit when bid >= limit."
+        },
+        {
+          "line": 261,
+          "title": "recordFill computes the average price as a simple midpoint of the old average and the new fill price, ignoring quantities."
+        },
+        {
+          "line": 267,
+          "title": "Fill deduplication keys on orderId in a global set, so only the first fill of any order is ever applied."
+        },
+        {
+          "line": 286,
+          "title": "On a sell, position cost is reduced by the sale proceeds rather than by the average cost of the shares sold."
+        },
+        {
+          "line": 313,
+          "title": "planBuys rounds share quantities to nearest, which can make the total cost exceed the available cash."
+        },
+        {
+          "line": 326,
+          "title": "new Array(24).fill([]) puts the same array reference in every slot, so fillsByHour pushes each fill into all 24 hours."
+        },
+        {
+          "line": 339,
+          "title": "page computes hasMore from items.length, which is capped at limit, so hasMore is always false."
+        },
+        {
+          "line": 362,
+          "title": "QuoteCache compares a millisecond timestamp difference against ttlSeconds, so entries expire roughly 1000 times too late."
+        },
+        {
+          "line": 387,
+          "title": "priceAt binary-searches as if points were ascending, but add() unshifts so the array is newest-first (descending)."
+        }
+      ]
+    },
+    {
+      "reviewer": "B-1",
+      "model": "claude-sonnet-5-5",
+      "findings": [
+        {
+          "line": 60,
+          "title": "Object.assign mutates the shared DEFAULT_RULES, so overrides leak into every later call."
+        },
+        {
+          "line": 89,
+          "title": "deposit adds the raw Number(text) instead of parseAmount(text), so cash is in the wrong units."
+        },
+        {
+          "line": 108,
+          "title": "monthStart passes the 1-based month straight to Date.UTC, which expects 0-based, so it returns the start of the following month."
+        },
+        {
+          "line": 156,
+          "title": "nextToWork sorts account.orders in place, which reorders the account's order list."
+        },
+        {
+          "line": 192,
+          "title": "expireOrders calls cancelOrder, which splices the order out of account.orders while the loop is iterating it, so the next order is skipped."
+        },
+        {
+          "line": 218,
+          "title": "The limit comparison is inverted: a buy limit should fill when ask <= limit, and a sell limit when bid >= limit."
+        },
+        {
+          "line": 254,
+          "title": "The finally block releases the reservation even when send succeeds, so the cash hold disappears as soon as the order is submitted."
+        },
+        {
+          "line": 267,
+          "title": "Deduplication is keyed on fill.orderId rather than fill.id, so every fill after the first for an order is rejected."
+        },
+        {
+          "line": 261,
+          "title": "avgPrice is computed as the mean of the previous average and the new price, ignoring quantities."
+        },
+        {
+          "line": 313,
+          "title": "Math.round can round quantities up, so planBuys can produce a plan costing more than the available cash."
+        },
+        {
+          "line": 326,
+          "title": "new Array(24).fill([]) puts the same array in every slot, so all fills land in every hour bucket."
+        },
+        {
+          "line": 339,
+          "title": "hasMore compares items.length > limit, but items is sliced to at most limit, so it is always false."
+        },
+        {
+          "line": 374,
+          "title": "add uses unshift, so points are stored newest-first, but priceAt binary-searches as if they were in ascending time order."
+        }
+      ]
+    }
+  ],
+  "aggregated": [
+    {
+      "line": 60,
+      "title": "rulesFor mutates the shared DEFAULT_RULES object via Object.assign, so overrides leak into every later call."
+    },
+    {
+      "line": 89,
+      "title": "deposit adds the raw Number(text) to cash, which is stored in cents, so deposits are 100x too small."
+    },
+    {
+      "line": 108,
+      "title": "monthStart passes the 1-based month to Date.UTC, which expects 0-based, so the window starts one month late."
+    },
+    {
+      "line": 156,
+      "title": "nextToWork sorts account.orders in place, reordering the array and changing what latestOrder and pageOrders return."
+    },
+    {
+      "line": 192,
+      "title": "expireOrders splices orders out of the array via cancelOrder while iterating it with for...of, so the next order is skipped."
+    },
+    {
+      "line": 218,
+      "title": "canFill inverts the limit comparison: buys fill when ask >= limit and sells when bid <= limit."
+    },
+    {
+      "line": 254,
+      "title": "The finally block in submit releases the reservation even when send succeeds, so the cash hold is lost once the order is sent."
+    },
+    {
+      "line": 261,
+      "title": "recordFill computes avgPrice as a simple average of the old average and the new price, ignoring quantities."
+    },
+    {
+      "line": 267,
+      "title": "applyFill deduplicates on orderId rather than fill.id, so only the first fill for any order is ever applied."
+    },
+    {
+      "line": 286,
+      "title": "On a sell, position cost is reduced by sale proceeds instead of the average cost of the shares sold."
+    },
+    {
+      "line": 313,
+      "title": "planBuys rounds quantities to nearest, so the plan can cost more than the available cash."
+    },
+    {
+      "line": 326,
+      "title": "new Array(24).fill([]) shares one array reference across all buckets, so every fill lands in every hour."
+    },
+    {
+      "line": 339,
+      "title": "page() computes hasMore from items, which is already capped at limit, so hasMore is always false."
+    },
+    {
+      "line": 362,
+      "title": "QuoteCache compares a millisecond time difference against ttlSeconds, so entries expire about 1000x too early."
+    },
+    {
+      "line": 387,
+      "title": "priceAt binary-searches as if points are ascending, but add() uses unshift, so points are stored newest-first and the search returns wrong prices."
+    }
+  ]
+}
