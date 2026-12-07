@@ -1,6 +1,6 @@
 # Labs
 
-Seventeen small, self-contained exercises in agent engineering and one set of
+Eighteen small, self-contained exercises in agent engineering and one set of
 reading notes. None of them is
 wired into the app; they share only `labs/shared/agent.ts`.
 
@@ -15,6 +15,10 @@ Two scripts reach outside when you run them by hand, and neither is run by
 the tests: [event-cursor/cli.ts](event-cursor/cli.ts) fetches a feed if you
 give it a URL, and [review-committee/live.ts](review-committee/live.ts) calls
 two real models and spends API credit.
+Two more, [topic-segments/record.ts](topic-segments/record.ts) and
+[topic-segments/fromDb.ts](topic-segments/fromDb.ts), load the local embedding
+model; they make no network call once the weights are cached. `fromDb.ts`
+also reads the app's database, read-only.
 
 ```bash
 npx vitest run labs
@@ -39,6 +43,7 @@ npx vitest run labs
 | [probe-and-verify](probe-and-verify) | Probe and verify | A read-only check before the first model call, and a list of what each tool call really changed, taken from the files. Ten editing tasks under all four combinations; see the numbers below. | The tasks and the stand-in's policy were written for this lab, so the rates describe them and nothing wider. |
 | [review-committee](review-committee) | A mini review committee | One review prompt, three runs across two models, merged three ways: a vote with findings matched by line, a vote with findings grouped by a model, and an aggregator. Scored against planted bugs and decoys, which tests prove by running the code. Three live runs are recorded below. | One run per fixture, so the differences are single observations. No reviewer in any run reported a false positive, so nothing here tests what a vote is for: filtering out findings that are wrong. |
 | [guarded-tool](guarded-tool) | Rules outside the model | A payment tool behind a guard: denied unless a person approved that exact call (hash of tool name and arguments), one approval per call, and a receipt per request id so a retry returns the receipt instead of paying again. A scripted model that tries six ways round it pays once. | Approves exact calls only, no ranges or limits. The guard directory is protected by the model's file tool being confined, not by the operating system. |
+| [topic-segments](topic-segments) | Topic segments (E2Mem) | Cuts a stored conversation where the topic changes, from the similarity of consecutive turns, with no model call. A search can then return the whole exchange a match belongs to instead of a snippet of one message. Measured with the real embedding model on three fixture conversations; see below. | Three made-up conversations and ten questions written to show the case. The variant that works here was chosen on those same conversations. Not run on real conversations and not wired into the coach's search tool. |
 | agent-substrate | Agent Substrate | Reading notes only, below. | Nothing was installed or run. |
 
 ## Measured here
@@ -210,7 +215,92 @@ Each of these is one run. Reviews vary from run to run (the two Haiku runs on
 `engine` missed different bugs), so a different run could order the merges
 differently.
 
+**Topic segments.** Three made-up coaching conversations, 27 user turns in
+all, with five topic changes marked by hand and ten questions where the word
+you would search for is often in a different message from the answer.
+Similarities come from `all-MiniLM-L6-v2`, the model the app already runs, and
+are saved in [topic-segments/fixtures/similarities.json](topic-segments/fixtures/similarities.json)
+so the tests use real numbers.
+
+Where each rule cuts:
+
+| What is embedded for each user turn | Cuts | On a marked change | Changes found, of 5 |
+| --- | --- | --- | --- |
+| The user turn alone (the paper's rule) | 10 | 4 | 4 |
+| The user turn with the replies before and after it | 4 | 4 | 4 |
+| The same, with a 120-token window | 5 | 5 | 5 |
+
+What a search returns, and whether the answer is in it:
+
+| Returned for a match | Questions answerable, of 10 | Tokens returned per question |
+| --- | --- | --- |
+| A snippet of the matching message (the coach's tool today) | 3 | 26 |
+| The segment, cut by the paper's rule | 6 | 117 |
+| The segment, cut with replies included | 9 | 187 |
+| The same, with a 120-token window | 9 | 150 |
+| The segment, cut by hand | 9 | 150 |
+| Every matching conversation in full | 10 | 376 |
+
+- The paper's rule over-cuts here. It embeds user turns only, and a short
+  answer such as "Sell it." or "Yes, twice this year" is far from the turn
+  before it even when the topic has not moved. One conversation was cut at
+  five of its seven gaps. The paper names this limit itself: cosine similarity
+  is coarse. Its benchmark dialogues have longer, self-contained user turns.
+- Embedding each user turn together with the coach's lines around it fixed
+  that on these conversations. This was tried after seeing the first result,
+  on the same three conversations, so it is a lead and not a finding.
+- One question is missed by every segment: the bond ladder was changed later
+  in the conversation, in a part that does not use the word searched for. A
+  segment returns the earlier, superseded decision. Only the whole
+  conversation has the current one. Segments make a stale answer easier to
+  return with confidence, which is an argument for searching distilled
+  knowledge first and raw conversation second.
+- The window size is this lab's own choice (256 tokens of user text; the paper
+  does not give its value), and it changes the result: at 120 the fifth change
+  is found.
+- Not checked on real conversations. `fromDb.ts` runs both rules over the
+  app's database, but on December 7, 2026 `prisma/dev.db` held one
+  conversation with a single user turn, so there was nothing to cut.
+
 ## Notes from the reading
+
+### Four papers on agent memory
+
+Read through a fetch agent: roughly the first 40,000 characters of each paper
+verbatim and the rest as a summary. All are first versions from December 3-4,
+2026, and the figures are the authors' own.
+
+- **[E2Mem](https://arxiv.org/abs/2612.05645).** Cuts a dialogue where the
+  similarity of consecutive user turns drops, then has a model write a
+  summary, tags and a list of facts for each segment. A new segment whose
+  summary is close to an existing entry is merged into it. The cut needs no
+  model call and no training. The reinforcement learning trains only the
+  memory writer, and with the same 4B model it moves LongMemEval accuracy from
+  77.7% to 78.2%. [topic-segments](topic-segments) implements the cut.
+- **[Nomi-Mem](https://arxiv.org/abs/2612.06375).** A graph of topics over a
+  store of evidence chunks. At read time a query spreads activation over the
+  topic graph, and a chunk's score is its dense similarity plus a learned
+  share of its topics' activation. No model call at read time. The mutual
+  calibration is a training loss that needs labelled evidence, so it is not
+  something to copy without a training set.
+- **[CORE-MAS](https://arxiv.org/abs/2612.07503).** Chooses which agent in a
+  team stores which fact so that tasks survive one agent losing its memory.
+  The 13 to 29 point gain is task accuracy on one synthetic procurement
+  benchmark, averaged with the no-failure case. From the summarised part of
+  the paper: plain placement by access frequency matches or beats it at the
+  structural level, and it shows no clear win on LoCoMo or MemoryArena.
+- **[DrillMem](https://arxiv.org/abs/2612.06747).** Robot memory in three
+  levels per event: a text summary, records with keyframes, and the full
+  video. A small model decides whether to open a deeper level, only when a
+  needed fact is missing or the robot is stuck, and the planner then runs
+  once on the evidence gathered. 67.5% of retrievals stop at the summary. The
+  small model is still called up to 25 times a turn, so "one planner call" is
+  not one model call.
+
+How the last one maps here: distilled knowledge is the summary level and is
+already given to the coach every turn; a snippet from the search tool is a
+thin middle level; nothing lets the coach open the full exchange behind a
+snippet. Topic segments would be that level.
 
 ### MCP Events
 
