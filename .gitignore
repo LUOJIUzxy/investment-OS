@@ -8,6 +8,7 @@ prisma/test.db-journal
 .env.local
 *.log
 .superpowers/
+.codegraph/
 tsconfig.tsbuildinfo
 .DS_Store
 next-env.d.ts
